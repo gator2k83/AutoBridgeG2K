@@ -10,7 +10,7 @@ android {
     useLibrary("android.car")
 
     defaultConfig {
-        applicationId = "dev.autobridge.car"
+        applicationId = "dev.gator.autobridge.car"
         minSdk = 29
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
