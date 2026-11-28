@@ -70,7 +70,7 @@ object Display {
     }
 
     /** Margins so the phone draws in the screen's shape; density keeps the phone's UI the same size at every tier. */
-    private fun sized(res: Int, w: Int, h: Int, viewW: Int, viewH: Int, densityDpi: Int): VideoConfig {
+    fun sized(res: Int, w: Int, h: Int, viewW: Int, viewH: Int, densityDpi: Int): VideoConfig {
         val screen = viewW.toDouble() / viewH
         val (mw, mh) = if (screen > w.toDouble() / h) 0 to (h - w / screen).roundToInt()
                        else (w - h * screen).roundToInt() to 0

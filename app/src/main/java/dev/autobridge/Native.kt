@@ -7,6 +7,7 @@ object Native {
     /** Called on the native session thread; keep implementations short. */
     interface Listener {
         fun onVideo(data: ByteArray, timestampUs: Long)
+        fun onDriverVideo(data: ByteArray, timestampUs: Long)  // the driver display's map (DriverMap), when offered
         fun onAudio(stream: Int, pcm: ByteArray)            // stream: 0 media, 1 guidance, 2 system
         fun onAudioState(stream: Int, playing: Boolean)
         fun onMic(open: Boolean)
@@ -23,8 +24,9 @@ object Native {
     /** Takes ownership of [fd], a connected TCP socket. cfg = [VideoPlan.toArray].
      * truck = [Truck.toArray]; what is known at start is what Android Auto is told the car has.
      * gps = the truck's location will follow through [location]. */
-    /** [hiddenUi]: Settings.HIDE_* bits. [car]: make, model, year from the truck ("" = AutoBridge's defaults). */
-    external fun start(fd: Int, cfg: IntArray, truck: IntArray, gps: Boolean, hiddenUi: Int, car: Array<String>, listener: Listener): Long
+    /** [hiddenUi]: Settings.HIDE_* bits. [car]: make, model, year from the truck ("" = AutoBridge's defaults).
+     *  [driver]: [VideoConfig.toArray] for the driver display's map, or null to not offer it. */
+    external fun start(fd: Int, cfg: IntArray, truck: IntArray, gps: Boolean, hiddenUi: Int, car: Array<String>, driver: IntArray?, listener: Listener): Long
     /** fix = [lat e7, lon e7, accuracy e3 m (-1 unknown), altitude e2 m (Int.MIN_VALUE unknown), speed e3 m/s (-1), bearing e6 deg (-1)] */
     external fun location(handle: Long, fix: IntArray)
     external fun stop(handle: Long)
@@ -34,6 +36,8 @@ object Native {
     external fun mic(handle: Long, pcm: ByteArray, length: Int)
     external fun sensors(handle: Long, moving: Boolean, night: Boolean, truck: IntArray)
     external fun videoFocus(handle: Long, projected: Boolean)
+    /** Asks for the driver display's picture again from a key frame. */
+    external fun driverFocus(handle: Long)
     /** Press and release an Android key code (media keys from the steering wheel). */
     external fun key(handle: Long, keycode: Int)
 }

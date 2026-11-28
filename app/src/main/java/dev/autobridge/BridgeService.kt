@@ -21,6 +21,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
+import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -80,6 +81,8 @@ class BridgeService : Service() {
     @Volatile var hevc = false
         private set
     private var decoder: VideoDecoder? = null
+    /** The driver display's map, while a session offers it (DriverMap). */
+    private var driverDecoder: VideoDecoder? = null
     private var car: Car? = null
     /** True while the truck requires distraction-optimized screens. Starts true: if the car service never answers, stay locked. */
     @Volatile var moving = true
@@ -445,10 +448,20 @@ class BridgeService : Service() {
             // On main, like every other caller: endSession there frees the session, so the handle can't go stale mid-call.
             main.post { handle.takeIf { it != 0L }?.let { h -> Native.videoFocus(h, true) } }
         }.also { d -> surface?.let { d.attach(it) } }
+        val driver = if (prefs.driverMap) DriverMap.find(this) else null
+        val driverCfg = driver?.let { DriverMap.config(it.w, it.h) }
+        if (driver != null) {
+            driverDecoder = VideoDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720) {
+                main.post { handle.takeIf { it != 0L }?.let { h -> Native.driverFocus(h) } }
+            }
+            DriverMap.onSurface = ::driverSurfaceChanged
+            driverSurfaceChanged()  // the screen may still be up from the last session
+            DriverMap.open(this, driver)
+        }
         audio.holdFocus()
         NowPlaying.connected(this)
         startedAt = System.currentTimeMillis(); pinged = false
-        handle = Native.start(fd, plan.toArray(), truck.toArray(), gpsAllowed(), prefs.aaHidden, carInfo, Callbacks(++sessionId, plan))
+        handle = Native.start(fd, plan.toArray(), truck.toArray(), gpsAllowed(), prefs.aaHidden, carInfo, driverCfg?.toArray(), Callbacks(++sessionId, plan))
         main.removeCallbacks(watchdog); main.postDelayed(watchdog, 2000)
         watchGps()
         Log.i(TAG, "video offered: ${if (plan.hevc) "H.265" else "H.264"} " + plan.configs.joinToString { "${it.codecW}x${it.codecH}" } +
@@ -473,6 +486,10 @@ class BridgeService : Service() {
         ClusterNav.phoneGone()
         decoder?.release()
         decoder = null
+        DriverMap.onSurface = null
+        driverDecoder?.release()
+        driverDecoder = null
+        DriverMap.close()
         video = null
         onVideoActive?.invoke(false)
     }
@@ -483,6 +500,13 @@ class BridgeService : Service() {
         if (s != null) d.attach(s) else d.detach()
         // Asking for focus again makes the phone resend a key frame for the new decoder.
         handle.takeIf { it != 0L }?.let { Native.videoFocus(it, s != null) }
+    }
+
+    private fun driverSurfaceChanged() {
+        val d = driverDecoder ?: return
+        val s = DriverMap.surface
+        if (s != null) d.attach(s) else d.detach()
+        if (s != null) handle.takeIf { it != 0L }?.let { Native.driverFocus(it) }  // a key frame for the new surface
     }
 
     fun key(code: Int) { handle.takeIf { it != 0L }?.let { Native.key(it, code) } }
@@ -575,6 +599,9 @@ class BridgeService : Service() {
         override fun onVideo(data: ByteArray, timestampUs: Long) {
             decoder?.frame(data, timestampUs)
             if (firstFrame) { firstFrame = false; Log.i(TAG, "first video frame${if (onVideoActive == null) " (screen not in front)" else ""}"); main.post { onVideoActive?.invoke(true) } }
+        }
+        override fun onDriverVideo(data: ByteArray, timestampUs: Long) {
+            driverDecoder?.frame(data, timestampUs)
         }
         override fun onAudio(stream: Int, pcm: ByteArray) = audio.write(stream, pcm)
         override fun onAudioState(stream: Int, playing: Boolean) = audio.state(stream, playing)
@@ -746,6 +773,8 @@ class Settings(private val context: Context) {
     var statusBarShown: Boolean get() = p.getBoolean("statusBar", true); set(v) { p.edit().putBoolean("statusBar", v).commit() }
     /** Offer the sharper H.265 1440p picture (settings page); off forces the proven 1080p. */
     var hevcEnabled: Boolean get() = p.getBoolean("hevc", true); set(v) { p.edit().putBoolean("hevc", v).commit() }
+    /** Android Auto's map on the driver display instead of GM's turn arrows (settings page). Off by default. */
+    var driverMap: Boolean get() = p.getBoolean("driverMap", false); set(v) { p.edit().putBoolean("driverMap", v).commit() }
     /** The music EQ (settings page): band gains in dB, on/off, and the preset name ("Custom" once edited). */
     var eqGains: String? get() = p.getString("eqGains", null); set(v) = p.edit().putString("eqGains", v).apply()
     var eqEnabled: Boolean get() = p.getBoolean("eqOn", true); set(v) = p.edit().putBoolean("eqOn", v).apply()
