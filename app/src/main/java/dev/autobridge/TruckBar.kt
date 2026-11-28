@@ -60,7 +60,7 @@ object BarText {
         val common = Bar(
             gear = gear,
             gearWord = when (gear) { "P" -> "Park"; "R" -> "Reverse"; "N" -> "Neutral"; "D" -> "Drive"; NONE -> ""; else -> "Gear $gear" },
-            range = t.rangeM?.let { "${(if (miles) it / 1609.344f else it / 1000).roundToInt()}" } ?: NONE,
+            range = t.rangeM?.let { "${(if (miles) it / 1609.344f else it / 1000).toInt()}" } ?: NONE,  // rounded down, like GM's own display
             rangeUnit = if (miles) "mi" else "km",
             energy = t.batteryWh?.let { "${(it / 1000).roundToInt()}" + (t.capacityWh?.let { c -> " / ${(c / 1000).roundToInt()}" } ?: "") + " kWh" } ?: "",
             mid = t.speedMs?.let { "${(it * if (miles) 2.23694f else 3.6f).roundToInt()}" } ?: NONE,
@@ -217,7 +217,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
 
     private fun text(px: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, px); setTextColor(color); maxLines = 1; includeFontPadding = false
-        typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        typeface = Fonts.of(context, if (bold) Fonts.MEDIUM else Fonts.REGULAR)  // GM's font, like the rest of AutoBridge
     }
 
     private fun column(g: Int, vararg v: View) = LinearLayout(context).apply {
@@ -254,37 +254,46 @@ class TruckBar(context: Context) : FrameLayout(context) {
             c.restore()
         }
 
+        /** GM's: the line low down, its end ticks, zero tick and the double-bar marker all standing up from it. */
         private fun drawGm(c: Canvas) {
-            val h = height.toFloat(); val w = width.toFloat(); val mid = h / 2
+            val h = height.toFloat(); val w = width.toFloat()
             val thin = (h / 14).coerceAtLeast(2f)
+            val base = h * 0.78f  // the line
             p.strokeCap = Paint.Cap.BUTT; p.style = Paint.Style.STROKE
             p.color = 0xFF9AA0A6.toInt(); p.strokeWidth = thin
-            c.drawLine(0f, mid, w, mid, p)
-            c.drawLine(thin / 2, mid - h * 0.22f, thin / 2, mid + h * 0.22f, p); c.drawLine(w - thin / 2, mid - h * 0.22f, w - thin / 2, mid + h * 0.22f, p)
+            c.drawLine(0f, base, w, base, p)
+            c.drawLine(thin / 2, base, thin / 2, base - h * 0.38f, p); c.drawLine(w - thin / 2, base, w - thin / 2, base - h * 0.38f, p)
             val zero = BarText.METER_ZERO * w
-            c.drawLine(zero, mid - h * 0.14f, zero, mid + h * 0.14f, p)
-            if (to > from) { p.color = fill; p.strokeWidth = thin * 2.5f; c.drawLine(from * w, mid, to * w, mid, p) }
-            // GM's marker: two short bars side by side at the power now
+            c.drawLine(zero, base, zero, base - h * 0.22f, p)
+            if (to > from) { p.color = fill; p.strokeWidth = thin * 2.5f; c.drawLine(from * w, base, to * w, base, p) }
+            // GM's marker: two short bars side by side at the power now, standing on the line
             val x = mark * w; val gap = thin * 1.6f
             p.color = if (to > from) fill else WHITE; p.strokeWidth = thin * 1.3f
-            c.drawLine(x - gap, mid - h * 0.3f, x - gap, mid + h * 0.3f, p); c.drawLine(x + gap, mid - h * 0.3f, x + gap, mid + h * 0.3f, p)
+            c.drawLine(x - gap, base, x - gap, base - h * 0.55f, p); c.drawLine(x + gap, base, x + gap, base - h * 0.55f, p)
         }
     }
 
-    /** GM's regen icon: a battery with a bolt inside and a plus beside it; the bolt turns green while regen fills it. */
+    /**
+     * GM's regen icon: a battery turned round (its nub on the left) with a bolt bigger than it, sticking out above and
+     * below, and a plus beside it; the bolt turns green while regen fills the battery.
+     */
     private class RegenIcon(c: Context) : View(c) {
         private var on = false
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         fun set(regen: Boolean) { if (regen != on) { on = regen; invalidate() } }
         override fun onDraw(c: Canvas) {
             val h = height.toFloat(); val w = width.toFloat(); val line = h / 11
-            val body = RectF(line / 2, h * 0.18f, w * 0.68f, h * 0.82f)
+            val nub = line * 1.4f
+            val body = RectF(nub + line / 2, h * 0.24f, w * 0.68f, h * 0.76f)
             p.style = Paint.Style.STROKE; p.strokeWidth = line; p.color = WHITE; p.strokeCap = Paint.Cap.ROUND
             c.drawRoundRect(body, line, line, p)
             p.style = Paint.Style.FILL
-            c.drawRect(body.right, h * 0.38f, body.right + line * 1.4f, h * 0.62f, p)  // terminal nub
-            p.color = if (on) GREEN else WHITE
-            c.drawPath(bolt(body.centerX(), body.centerY(), body.height() * 0.8f), p)
+            c.drawRect(0f, h * 0.4f, nub, h * 0.6f, p)  // terminal nub, on the left like GM's
+            // The bolt runs past the battery's top and bottom; a black edge keeps it apart from the outline.
+            val b = bolt(body.centerX(), h / 2, h * 1.02f)
+            p.style = Paint.Style.STROKE; p.color = BLACK; p.strokeWidth = line * 1.6f; c.drawPath(b, p)
+            p.style = Paint.Style.FILL; p.color = if (on) GREEN else WHITE
+            c.drawPath(b, p)
             p.style = Paint.Style.STROKE; p.color = WHITE; p.strokeWidth = line
             val px = w * 0.88f; val arm = h * 0.13f
             c.drawLine(px - arm, h / 2, px + arm, h / 2, p); c.drawLine(px, h / 2 - arm, px, h / 2 + arm, p)
@@ -311,7 +320,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
         protected fun fill(color: Int) = p.apply { style = Paint.Style.FILL; this.color = color; shader = null }
         protected fun line(color: Int, w: Float) = p.apply { style = Paint.Style.STROKE; this.color = color; strokeWidth = w; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; shader = null }
         protected fun word(c: Canvas, text: String, y: Float, size: Float, color: Int, bold: Boolean = false) {
-            fill(color).apply { textSize = size; textAlign = Paint.Align.CENTER; typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL) }
+            fill(color).apply { textSize = size; textAlign = Paint.Align.CENTER; typeface = Fonts.of(context, if (bold) Fonts.BOLD else Fonts.REGULAR) }
             c.drawText(text, 160f, y, p)
         }
         /** The black GM tile: gray outline, top-right corner cut. */
@@ -452,13 +461,18 @@ class TruckBar(context: Context) : FrameLayout(context) {
 
         /** The truck's button shape, for other screens (SettingsPanel). */
         fun chamfer(fill: Int, stroke: Int, cut: Float): android.graphics.drawable.Drawable = Chamfer(fill, stroke, cut)
-        private const val GREEN = 0xFF81C995.toInt()
-        private const val RED = LampDrawable.LAMP_ON  // the buttons' lit red, the same red everywhere
-        private const val BLUE = 0xFF8AB4F8.toInt()
-        private const val AMBER = 0xFFF2BD64.toInt()
-        private const val MINT = GREEN  // one green everywhere (was a separate mint that clashed)
-        private const val LOW = RED
-        private const val BRAKE = RED
+        /** The bar's colours under a light black film (the owner's call), so they sit with the truck's own screens. */
+        private fun film(c: Int): Int {
+            fun d(v: Int) = (v * 0.8f).roundToInt()
+            return (c and 0xFF000000.toInt()) or (d(c shr 16 and 0xFF) shl 16) or (d(c shr 8 and 0xFF) shl 8) or d(c and 0xFF)
+        }
+        private val GREEN = film(0xFF81C995.toInt())
+        private val RED = film(LampDrawable.LAMP_ON)  // the buttons' lit red, under the film
+        private val BLUE = film(0xFF8AB4F8.toInt())
+        private val AMBER = film(0xFFF2BD64.toInt())
+        private val MINT = GREEN  // one green everywhere (was a separate mint that clashed)
+        private val LOW = RED
+        private val BRAKE = RED
         private const val DIM = 0xFF5F6368.toInt()
         private const val EDGE = 0xFF3C4043.toInt()
     }

@@ -32,6 +32,22 @@ object CardText {
         return labels.map(::plain).let { l -> l.indexOfFirst { it == want }.takeIf { it >= 0 } ?: l.indexOfFirst { minOf(it.length, want.length) >= 3 && (want in it || it in want) } }
     }
 
+    /** "Trip 12.4 mi": one decimal under 100, whole after. */
+    fun trip(meters: Float, miles: Boolean): String {
+        val v = if (miles) meters / 1609.344f else meters / 1000f
+        val n = if (v < 100) String.format(Locale.US, "%.1f", v.coerceAtLeast(0f)) else "${v.toInt()}"
+        return "Trip $n ${if (miles) "mi" else "km"}"
+    }
+
+    /**
+     * The battery % left on arriving: today's % less the share of the truck's own range the rest of the route uses
+     * (the truck's range already reflects how it's being driven). Null without a route distance.
+     */
+    fun arriveBattery(percent: Int?, rangeM: Float?, destMeters: Int): Int? {
+        if (percent == null || rangeM == null || rangeM <= 0f || destMeters < 0) return null
+        return (percent * (1 - destMeters / rangeM)).roundToInt().coerceAtLeast(0)
+    }
+
     /** While charging: "Charging · 11 kW" over "80% in 1 h 20 m". */
     fun charging(t: Truck, now: LocalTime): Pair<String, String> {
         val i = BatteryInfo.of(t, Truck.localeMiles(), now)
@@ -66,6 +82,9 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val words = LinearLayout(c).apply { orientation = VERTICAL; addView(titleRow); addView(artist); addView(progress) }
     private val mediaRow = LinearLayout(c).apply { gravity = Gravity.TOP; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
     private val gap = View(c)  // keeps the song clear below GM's N, drawn over this column's top
+    private val trip = label(Fonts.MEDIUM, WHITE)
+    private val arrive = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
+    private val topRow = LinearLayout(c)
     private val media = MediaController(c, NowPlaying.session(c).sessionToken)
     private val tick = object : Runnable {
         override fun run() { refresh(); postDelayed(this, 1000) }
@@ -74,10 +93,12 @@ class DriverCard(c: Context) : LinearLayout(c) {
     init {
         orientation = VERTICAL
         // Battery on the left (left of GM's N, where there's less room), the time on the right.
-        addView(LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(battery, LayoutParams(0, -2, 1f)); addView(clock, LayoutParams(0, -2, 1f)) })
+        addView(topRow.apply { gravity = Gravity.CENTER_VERTICAL; addView(battery, LayoutParams(0, -2, 1f)); addView(clock, LayoutParams(0, -2, 1f)) })
         addView(gap)
         addView(mediaRow)
-        addView(View(c), LayoutParams(1, 0, 1f))  // spare height at the bottom, above GM's speed block
+        addView(View(c), LayoutParams(1, 0, 1f))  // spare height
+        // Along the bottom, just above GM's speed block: this trip's miles, and on a route the battery left on arriving.
+        addView(LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(trip, LayoutParams(0, -2, 1f)); addView(arrive, LayoutParams(0, -2, 1f)) })
     }
 
     private fun label(weight: Int, color: Int, lines: Int = 1) = TextView(context).apply {
@@ -87,11 +108,13 @@ class DriverCard(c: Context) : LinearLayout(c) {
     /** Everything sized from the card's height, so it scales with any driver display. */
     fun size(width: Int, height: Int) {
         val pad = height / 18
-        setPadding(pad, pad / 2, pad, 0)
+        // Half the usual margin on the right: the progress bar ends level with GM's block below. The top line keeps its place.
+        setPadding(pad, pad / 2, pad / 2, pad / 2)
+        topRow.layoutParams = LayoutParams(-1, -2).apply { marginEnd = pad / 2 }
         setBackgroundColor(BLACK)  // flat black, top to bottom
         fun px(v: TextView, f: Float) = v.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * f)
         px(battery, 0.09f); px(clock, 0.10f)  // the battery a touch smaller, tucked into the corner
-        px(song, 0.12f); px(artist, 0.095f)
+        px(song, 0.12f); px(artist, 0.095f); px(trip, 0.085f); px(arrive, 0.085f)
         val iconH = (height * 0.072f).toInt()
         batteryIcon.setBounds(0, 0, (iconH * 1.9f).toInt(), iconH)  // GM's proportions
         battery.setCompoundDrawables(batteryIcon, null, null, null); battery.compoundDrawablePadding = pad / 2
@@ -115,6 +138,12 @@ class DriverCard(c: Context) : LinearLayout(c) {
         battery.text = t.batteryPercent?.let { "$it%" } ?: ""
         battery.visibility = if (t.batteryPercent == null) INVISIBLE else VISIBLE
         if (t.charging) showCharging(t, now) else showSong()
+        val miles = t.miles ?: Truck.localeMiles()
+        val start = BridgeService.tripStartKm; val odo = t.odometerKm
+        trip.text = if (start != null && odo != null) CardText.trip((odo - start) * 1000, miles) else ""
+        val r = ClusterNav.route
+        val left = if (r.active) CardText.arriveBattery(t.batteryPercent, t.rangeM, r.destMeters) else null
+        arrive.text = left?.let { "Arrive $it%" } ?: ""
     }
 
     /** The app playing, as the truck's own copy's icon; nothing when the truck doesn't have that app. */

@@ -13,7 +13,7 @@ class BarTextTest {
         val b = BarText.of(charging, localeMiles = true)
         assertEquals(true, b.showPort)  // charging: the port shows
         assertEquals("P", b.gear); assertEquals("Park", b.gearWord)
-        assertEquals("382", b.range); assertEquals("mi", b.rangeUnit); assertEquals("164 / 207 kWh", b.energy)
+        assertEquals("381", b.range);  /* rounded down, like GM */ assertEquals("mi", b.rangeUnit); assertEquals("164 / 207 kWh", b.energy)
         assertEquals("—", b.mid); assertEquals("Speed", b.midLabel)  // speed stays in the middle while charging
         assertEquals("15 min", b.timeLeft); assertEquals("left", b.timeLabel)  // the time left sits next to the kW
         assertEquals("8", b.power); assertEquals("Limit 80%", b.meterRight); assertEquals("80 A max", b.caption)
@@ -75,7 +75,7 @@ class BatteryInfoTest {
     @Test fun chargingDetails() {
         val i = BatteryInfo.of(charging, true, java.time.LocalTime.of(22, 50))
         assertEquals(BatteryInfo.State.CHARGING, i.state); assertEquals(79, i.percent); assertEquals(0.8f, i.limit!!, 1e-6f)
-        assertEquals("164 of 207 kWh", i.energy); assertEquals("382", i.range)
+        assertEquals("164 of 207 kWh", i.energy); assertEquals("381", i.range)  // rounded down, like GM
         assertEquals("8 kW", i.power); assertEquals("TIME TO 80%", i.timeLabel); assertEquals("15 min", i.timeLeft)
         assertEquals("11:05 PM", i.readyBy)
         assertEquals("+19 mi/h", i.adding)  // 8 kW × (613,984 m / 164,290 Wh) = 29.9 km per hour

@@ -48,7 +48,7 @@ object BatteryInfo {
         return Info(
             percent = pct, fill = (pct ?: 0) / 100f, limit = limit,
             energy = if (t.batteryWh != null) "${(t.batteryWh / 1000).roundToInt()}" + (t.capacityWh?.let { " of ${(it / 1000).roundToInt()}" } ?: "") + " kWh" else NONE,
-            range = t.rangeM?.let { "${(if (miles) it / 1609.344f else it / 1000).roundToInt()}" } ?: NONE,
+            range = t.rangeM?.let { "${(if (miles) it / 1609.344f else it / 1000).toInt()}" } ?: NONE,  // rounded down, like GM's own display
             rangeUnit = if (miles) "mi" else "km", state = state,
             power = kw?.let { "${BarText.number(it)} kW" } ?: NONE,
             timeLabel = limitText?.let { "TIME TO $it" } ?: "TIME LEFT",

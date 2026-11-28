@@ -50,6 +50,9 @@ class BridgeService : Service() {
         var capture: ((done: (ByteArray?) -> Unit) -> Unit)? = null
         /** Latest truck values, for the bar under Android Auto. */
         @Volatile var latestTruck = Truck()
+        /** The odometer when this trip began (the first reading, or a phone connecting after 10+ minutes away). */
+        @Volatile var tripStartKm: Float? = null
+        private const val NEW_TRIP_MS = 10 * 60_000L
         /** Name of the phone that last connected over Bluetooth (settings page). */
         @Volatile var phoneName: String? = null
         const val EXTRA_BOOT = "boot"
@@ -74,6 +77,7 @@ class BridgeService : Service() {
     private val mic = Mic { pcm, n -> synchronized(micLock) { handle.takeIf { it != 0L }?.let { Native.mic(it, pcm, n) } } }
     @Volatile private var handle = 0L
     private var sessionId = 0
+    private var lastSessionEnd = 0L
     /** Video layout of the current session (null when no phone is connected). */
     var video: VideoConfig? = null
         private set
@@ -439,6 +443,8 @@ class BridgeService : Service() {
 
     private fun startSession(fd: Int) {
         if (!running) { ParcelFileDescriptor.adoptFd(fd).close(); return }  // this copy was stopped meanwhile
+        // A phone connecting after 10+ minutes without one is a new trip; a quick reconnect mid-drive isn't.
+        if (lastSessionEnd != 0L && System.currentTimeMillis() - lastSessionEnd > NEW_TRIP_MS) tripStartKm = truck.odometerKm
         endSession()
         val plan = Display.config(this)
         val v = plan.main
@@ -479,6 +485,7 @@ class BridgeService : Service() {
         stopGps()
         main.removeCallbacks(watchdog)
         val h = handle
+        if (h != 0L) lastSessionEnd = System.currentTimeMillis()
         synchronized(micLock) { handle = 0 }
         if (h != 0L) Native.stop(h)
         audio.release()
@@ -685,6 +692,7 @@ class BridgeService : Service() {
                     VehiclePropertyIds.EV_CHARGE_PORT_OPEN -> truck.copy(portOpen = x as? Boolean)
                     VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED -> truck.copy(portConnected = x as? Boolean)
                     VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE -> truck.copy(regen = x as? Int)
+                    VehiclePropertyIds.PERF_ODOMETER -> (x as? Float).let { km -> if (tripStartKm == null) tripStartKm = km; truck.copy(odometerKm = km) }
                     else -> truck
                 }
                 if (v.propertyId in AA_PROPS) pushSensors()
@@ -698,8 +706,10 @@ class BridgeService : Service() {
         runCatching { truck = truck.copy(miles = props.getProperty<Int>(VehiclePropertyIds.DISTANCE_DISPLAY_UNITS, 0).value == 0x24) }
         for (id in AA_PROPS + listOf(VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE, VehiclePropertyIds.EV_CHARGE_STATE,
             VehiclePropertyIds.EV_CHARGE_TIME_REMAINING, VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT, VehiclePropertyIds.EV_CHARGE_CURRENT_DRAW_LIMIT,
-            VehiclePropertyIds.EV_CHARGE_PORT_OPEN, VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED, VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE)) {
-            val rate = if (id == VehiclePropertyIds.PERF_VEHICLE_SPEED || id == VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE) 1f
+            VehiclePropertyIds.EV_CHARGE_PORT_OPEN, VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED, VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE,
+            VehiclePropertyIds.PERF_ODOMETER)) {
+            val rate = if (id == VehiclePropertyIds.PERF_VEHICLE_SPEED || id == VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE ||
+                           id == VehiclePropertyIds.PERF_ODOMETER) 1f
                        else CarPropertyManager.SENSOR_RATE_ONCHANGE
             runCatching { props.registerCallback(callback, id, rate) }.onFailure { Log.w(TAG, "truck won't share property $id: $it") }
         }

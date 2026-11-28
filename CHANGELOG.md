@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.29-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Driver map card: the song's progress bar reaches closer to the card's edge, level with GM's speed block. A new line along the bottom: this trip's miles (from the truck's odometer; a new trip starts when the phone connects after 10+ minutes away) and, on a route, the battery % you'll arrive with (from the route distance and the truck's own range).
+- Truck bar: GM's font (it was the system font); GM's meter layout (the line low, end ticks and the marker standing on it); GM's regen battery (turned round, bolt sticking out past it); every colour a shade darker; range rounded down like GM's own display (it was rounded to the nearest mile, so it could read 1 more).
+
 ## 0.8.28-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Driver map card: a long song name stays on one line and ends in "…", so the artist and progress bar no longer move down.
 
