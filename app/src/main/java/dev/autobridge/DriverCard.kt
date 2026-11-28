@@ -51,7 +51,7 @@ object CardText {
 /**
  * The driver display's left column above GM's speed block, in GM's font: the battery (icon and %) and the time on top, then
  * now playing (cover, song, artist, how far in) or, while charging, the charging power and time to the limit,
- * then the app playing: its icon (the truck's own copy of the app) or else its name. Updated once a second.
+ * with the app playing as an icon before the song's name (the truck's own copy of the app). Updated once a second.
  * No arrival time: with the map beside GM's block, Android Auto shows its own at the bottom of the map.
  */
 class DriverCard(c: Context) : LinearLayout(c) {
@@ -62,11 +62,11 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val song = label(Fonts.BOLD, WHITE, lines = 2)
     private val artist = label(Fonts.REGULAR, MUTED)
     private val progress = Progress(c)
-    private val words = LinearLayout(c).apply { orientation = VERTICAL; addView(song); addView(artist); addView(progress) }
-    private val mediaRow = LinearLayout(c).apply { gravity = Gravity.TOP; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
     private val appIcon = ImageView(c)
-    private val app = label(Fonts.MEDIUM, MUTED).apply { letterSpacing = 0.14f }
-    private val appRow = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(appIcon); addView(app) }
+    // The playing app's icon right before the song's name.
+    private val titleRow = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(appIcon); addView(song, LayoutParams(0, -2, 1f)) }
+    private val words = LinearLayout(c).apply { orientation = VERTICAL; addView(titleRow); addView(artist); addView(progress) }
+    private val mediaRow = LinearLayout(c).apply { gravity = Gravity.TOP; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
     private val gap = View(c)  // keeps the song clear below GM's N, drawn over this column's top
     private val media = MediaController(c, NowPlaying.session(c).sessionToken)
     private val tick = object : Runnable {
@@ -79,7 +79,6 @@ class DriverCard(c: Context) : LinearLayout(c) {
         addView(LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(battery, LayoutParams(0, -2, 1f)); addView(clock, LayoutParams(0, -2, 1f)) })
         addView(gap)
         addView(mediaRow)
-        addView(appRow)
         addView(View(c), LayoutParams(1, 0, 1f))  // spare height at the bottom, above GM's speed block
     }
 
@@ -94,17 +93,16 @@ class DriverCard(c: Context) : LinearLayout(c) {
         background = GmEdge(width * 0.06f, height / 160f + 1f)
         fun px(v: TextView, f: Float) = v.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * f)
         px(battery, 0.10f); px(clock, 0.10f)
-        px(song, 0.12f); px(artist, 0.095f); px(app, 0.075f)
+        px(song, 0.12f); px(artist, 0.095f)
         val iconH = (height * 0.08f).toInt()
         batteryIcon.setBounds(0, 0, (iconH * 1.9f).toInt(), iconH)  // GM's proportions
         battery.setCompoundDrawables(batteryIcon, null, null, null); battery.compoundDrawablePadding = pad / 2
         gap.layoutParams = LayoutParams(1, (height * 0.11f).toInt())
-        val appSide = (height * 0.13f).toInt()
-        appIcon.layoutParams = LayoutParams(appSide, appSide)
+        val appSide = (height * 0.12f).toInt()  // the height of the song's letters
+        appIcon.layoutParams = LayoutParams(appSide, appSide).apply { marginEnd = pad / 2 }
         val side = (height * 0.36f).toInt()
         art.layoutParams = LayoutParams(side, side).apply { marginEnd = pad }
         progress.layoutParams = LayoutParams(-1, (height * 0.022f).toInt().coerceAtLeast(3)).apply { topMargin = pad / 2 }
-        (appRow.layoutParams as LayoutParams).topMargin = pad / 2
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); tick.run() }
@@ -120,11 +118,10 @@ class DriverCard(c: Context) : LinearLayout(c) {
         if (t.charging) showCharging(t, now) else showSong()
     }
 
-    /** The app playing: the truck's own copy's icon when it has one by that name, else the name. */
+    /** The app playing, as the truck's own copy's icon; nothing when the truck doesn't have that app. */
     private fun showApp(name: String?) {
         val icon = name?.let { AppIcons.of(context, it) }
         appIcon.setImageDrawable(icon); appIcon.visibility = if (icon == null) GONE else VISIBLE
-        app.text = if (icon == null) name?.uppercase(Locale.getDefault()).orEmpty() else ""
     }
 
     private fun showCharging(t: Truck, now: LocalTime) {

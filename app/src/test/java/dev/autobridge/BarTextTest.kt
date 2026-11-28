@@ -34,7 +34,10 @@ class BarTextTest {
         assertEquals("D", b.gear); assertEquals("Drive", b.gearWord)
         assertEquals("45", b.mid); assertEquals("mph", b.midUnit); assertEquals("", b.timeLeft)
         assertEquals("−24", b.power); assertEquals(BarText.Tone.GOOD, b.powerTone)  // regen
-        assertEquals(0.5f - kotlin.math.sqrt(24f / 200f) / 2, b.meterFrom, 1e-5f); assertEquals(0.5f, b.meterTo, 1e-6f)  // square-root scale, left of centre
+        // GM's layout: 0 a quarter in, regen on the short left side (up to 150 kW)
+        assertEquals(BarText.METER_ZERO * (1 - 24f / 150f), b.meterFrom, 1e-5f); assertEquals(BarText.METER_ZERO, b.meterTo, 1e-6f)
+        assertEquals(b.meterFrom, b.meterMark, 1e-6f); assertEquals(true, b.meterIcons); assertEquals(true, b.regenNow)
+        assertEquals("", b.meterLeft); assertEquals("", b.meterRight)  // icons, not words
         assertEquals("Partial regen", b.caption)
         assertEquals(BarText.Port.CLOSED, b.port)  // shown as Closed, not hidden
         assertEquals(true, b.showSpeed); assertEquals(false, b.showPort)  // driving, port shut: speed shows, port box hides
@@ -42,7 +45,11 @@ class BarTextTest {
         assertEquals(false, parked.showSpeed); assertEquals(false, parked.showPort)  // parked, port shut: the meter gets the room
         assertEquals(true, BarText.of(t.copy(portOpen = true), true).showPort)  // port opened, not plugged in yet
         val drawing = BarText.of(t.copy(rateMw = 62_400_000f), true)
-        assertEquals("62", drawing.power); assertEquals(BarText.Tone.BAD, drawing.powerTone); assertEquals(0.5f, drawing.meterFrom, 1e-6f)
+        assertEquals("62", drawing.power); assertEquals(BarText.Tone.BAD, drawing.powerTone); assertEquals(BarText.METER_ZERO, drawing.meterFrom, 1e-6f)
+        assertEquals(false, drawing.regenNow)
+        // straight-line power side: 200 kW halfway along it, 400 kW and more at the end
+        assertEquals(0.25f + 0.75f / 2, BarText.meterAt(200f), 1e-6f); assertEquals(1f, BarText.meterAt(600f), 1e-6f)
+        assertEquals(0f, BarText.meterAt(-300f), 1e-6f)
     }
 
     @Test fun portLeftOpenWhileDrivingIsFlagged() {

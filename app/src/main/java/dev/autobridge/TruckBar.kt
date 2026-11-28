@@ -35,11 +35,22 @@ object BarText {
         val percent: String,
         val showSpeed: Boolean = true,  // only out of Park (also when the gear is unknown)
         val showPort: Boolean = true,   // only while the port is open, plugged in or charging
+        val meterIcons: Boolean = false,  // driving: GM's regen and power icons at the meter's ends, no words
+        val regenNow: Boolean = false,    // regen is filling the battery (the battery icon's bolt turns green)
     )
 
     private const val NONE = "—"
-    /** kW at either end of the driving meter. */
-    private const val METER_KW = 200f
+    /**
+     * The driving meter, like GM's on the driver display: 0 a quarter of the way in, so regen (which never gets
+     * very big) has the short side and power the long one. Straight-line scales, so 200 kW reads as 200 kW.
+     */
+    const val METER_ZERO = 0.25f
+    private const val REGEN_KW = 150f
+    private const val POWER_KW = 400f
+
+    /** Where [kw] sits across the driving meter (0..1); negative kW is regen. */
+    fun meterAt(kw: Float): Float = if (kw < 0f) METER_ZERO * (1 - (-kw / REGEN_KW).coerceAtMost(1f))
+        else METER_ZERO + (1 - METER_ZERO) * (kw / POWER_KW).coerceAtMost(1f)
 
     fun of(t: Truck, localeMiles: Boolean): Bar {
         val miles = t.miles ?: localeMiles
@@ -74,12 +85,10 @@ object BarText {
             caption = t.currentA?.let { "${it.roundToInt()} A max" } ?: "",
         ) else {
             // Truck reports power positive when the battery is drained, negative when regen fills it.
-            // Square-root scale: town driving (10-30 kW) fills a third of a side, hard pulls still fit.
-            val k = kw ?: 0f
-            val f = Math.signum(k) * kotlin.math.sqrt((abs(k) / METER_KW).coerceAtMost(1f)) / 2
+            val at = meterAt(kw ?: 0f)
             common.copy(
-                meterLeft = "Regen", meterCenter = "0", meterRight = "Power",
-                meterFrom = minOf(0.5f, 0.5f + f), meterTo = maxOf(0.5f, 0.5f + f), meterMark = 0.5f,
+                meterIcons = true, regenNow = (kw ?: 0f) < 0f,
+                meterFrom = minOf(METER_ZERO, at), meterTo = maxOf(METER_ZERO, at), meterMark = at,
                 meterTone = if ((kw ?: 0f) < 0f) Tone.GOOD else Tone.BAD,
                 power = kw?.let { if (it < 0f) "−" + number(-it) else number(it) } ?: NONE,
                 powerTone = when { kw == null || kw == 0f -> Tone.NORMAL; kw < 0f -> Tone.GOOD; else -> Tone.BAD },
@@ -121,6 +130,9 @@ class TruckBar(context: Context) : FrameLayout(context) {
     private val meterCenter = text(small * 1.1f, WHITE)
     private val meterRight = text(small * 1.1f, WHITE)
     private val meter = Meter(context)
+    private val meterWords = spread(meterLeft, meterCenter, meterRight)
+    private val regenIcon = RegenIcon(context)
+    private val powerIcon = PowerIcon(context)
     private val power = text(big * 0.85f, WHITE, true)
     private val caption = text(small * 1.1f, WHITE)
     private val portIcon = PortIcon(context)
@@ -143,8 +155,15 @@ class TruckBar(context: Context) : FrameLayout(context) {
             gap()
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(spread(meterLeft, meterCenter, meterRight))
-                addView(meter, LinearLayout.LayoutParams(-1, (barH * 0.12f).roundToInt()).apply { setMargins(0, pad / 2, 0, pad / 2) })
+                addView(meterWords)
+                // GM's layout while driving: regen icon, the meter, power icon, on one line.
+                val iconH = (barH * 0.2f).roundToInt()
+                addView(LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(regenIcon, LinearLayout.LayoutParams((iconH * 1.7f).roundToInt(), iconH).apply { marginEnd = pad })
+                    addView(meter, LinearLayout.LayoutParams(0, iconH, 1f))
+                    addView(powerIcon, LinearLayout.LayoutParams((iconH * 1.3f).roundToInt(), iconH).apply { marginStart = pad })
+                }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, pad / 2, 0, pad / 2) })
                 addView(LinearLayout(context).apply {  // power (and time left) gets the room, the caption only what it needs
                     gravity = Gravity.BOTTOM
                     addView(power, LinearLayout.LayoutParams(0, -2, 1f))
@@ -168,8 +187,11 @@ class TruckBar(context: Context) : FrameLayout(context) {
         range.text = withUnit(b.range, b.rangeUnit); energy.text = b.energy
         mid.text = withUnit(b.mid, b.midUnit); midLabel.text = b.midLabel
         meterLeft.text = b.meterLeft; meterCenter.text = b.meterCenter; meterRight.text = b.meterRight
-        meter.from = b.meterFrom; meter.to = b.meterTo; meter.mark = b.meterMark
+        meter.from = b.meterFrom; meter.to = b.meterTo; meter.mark = b.meterMark; meter.gm = b.meterIcons
         meter.fill = if (b.meterTone == BarText.Tone.BAD) RED else GREEN; meter.invalidate()
+        meterWords.visibility = if (b.meterIcons) View.GONE else View.VISIBLE
+        regenIcon.visibility = if (b.meterIcons) View.VISIBLE else View.GONE; powerIcon.visibility = regenIcon.visibility
+        regenIcon.set(b.regenNow)
         power.text = withUnit(b.power, "kW", whiteUnit = false).apply {  // "11 kW" takes the power colour
             if (b.timeLeft.isNotEmpty()) {
                 append("   "); val s = length; append(b.timeLeft)
@@ -219,15 +241,71 @@ class TruckBar(context: Context) : FrameLayout(context) {
 
     private fun LinearLayout.gap() = addView(View(context), LinearLayout.LayoutParams(pad * 3, 1))
 
-    /** Track with a fill between [from] and [to] (0..1) and a white marker at [mark]. */
+    /**
+     * Charging: a track with a fill between [from] and [to] (0..1) and a white marker at [mark].
+     * Driving ([gm]): GM's meter, a thin line with end ticks, the zero tick, and a double bar at the power now
+     * ([mark]), the stretch from zero to it coloured.
+     */
     private class Meter(c: Context) : View(c) {
-        var from = 0f; var to = 0f; var mark = -1f; var fill = GREEN
+        var from = 0f; var to = 0f; var mark = -1f; var fill = GREEN; var gm = false
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
-            val h = height.toFloat(); val w = width.toFloat(); val r = h / 2
+            if (gm) return drawGm(c)
+            // The row is sized for GM's icons; the charging track keeps its old thickness, centred in it.
+            val h = height * 0.6f; val w = width.toFloat(); val r = h / 2
+            c.save(); c.translate(0f, (height - h) / 2)
             p.color = 0xFF3C4043.toInt(); c.drawRoundRect(RectF(0f, 0f, w, h), r, r, p)
             if (to > from) { p.color = fill; c.drawRoundRect(RectF(from * w, 0f, to * w, h), r, r, p) }
             if (mark >= 0f) { p.color = WHITE; c.drawRoundRect(RectF(mark * w - h * 0.1f, -h * 0.25f, mark * w + h * 0.1f, h * 1.25f), 2f, 2f, p) }
+            c.restore()
+        }
+
+        private fun drawGm(c: Canvas) {
+            val h = height.toFloat(); val w = width.toFloat(); val mid = h / 2
+            val thin = (h / 14).coerceAtLeast(2f)
+            p.strokeCap = Paint.Cap.BUTT; p.style = Paint.Style.STROKE
+            p.color = 0xFF9AA0A6.toInt(); p.strokeWidth = thin
+            c.drawLine(0f, mid, w, mid, p)
+            c.drawLine(thin / 2, mid - h * 0.22f, thin / 2, mid + h * 0.22f, p); c.drawLine(w - thin / 2, mid - h * 0.22f, w - thin / 2, mid + h * 0.22f, p)
+            val zero = BarText.METER_ZERO * w
+            c.drawLine(zero, mid - h * 0.14f, zero, mid + h * 0.14f, p)
+            if (to > from) { p.color = fill; p.strokeWidth = thin * 2.5f; c.drawLine(from * w, mid, to * w, mid, p) }
+            // GM's marker: two short bars side by side at the power now
+            val x = mark * w; val gap = thin * 1.6f
+            p.color = if (to > from) fill else WHITE; p.strokeWidth = thin * 1.3f
+            c.drawLine(x - gap, mid - h * 0.3f, x - gap, mid + h * 0.3f, p); c.drawLine(x + gap, mid - h * 0.3f, x + gap, mid + h * 0.3f, p)
+        }
+    }
+
+    /** GM's regen icon: a battery with a bolt inside and a plus beside it; the bolt turns green while regen fills it. */
+    private class RegenIcon(c: Context) : View(c) {
+        private var on = false
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun set(regen: Boolean) { if (regen != on) { on = regen; invalidate() } }
+        override fun onDraw(c: Canvas) {
+            val h = height.toFloat(); val w = width.toFloat(); val line = h / 11
+            val body = RectF(line / 2, h * 0.18f, w * 0.68f, h * 0.82f)
+            p.style = Paint.Style.STROKE; p.strokeWidth = line; p.color = WHITE; p.strokeCap = Paint.Cap.ROUND
+            c.drawRoundRect(body, line, line, p)
+            p.style = Paint.Style.FILL
+            c.drawRect(body.right, h * 0.38f, body.right + line * 1.4f, h * 0.62f, p)  // terminal nub
+            p.color = if (on) GREEN else WHITE
+            c.drawPath(bolt(body.centerX(), body.centerY(), body.height() * 0.8f), p)
+            p.style = Paint.Style.STROKE; p.color = WHITE; p.strokeWidth = line
+            val px = w * 0.88f; val arm = h * 0.13f
+            c.drawLine(px - arm, h / 2, px + arm, h / 2, p); c.drawLine(px, h / 2 - arm, px, h / 2 + arm, p)
+        }
+    }
+
+    /** GM's power icon: a red bolt with a minus beside it. */
+    private class PowerIcon(c: Context) : View(c) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: Canvas) {
+            val h = height.toFloat(); val w = width.toFloat(); val line = h / 11
+            p.style = Paint.Style.FILL; p.color = RED
+            c.drawPath(bolt(w * 0.38f, h / 2, h * 0.9f), p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = line; p.strokeCap = Paint.Cap.ROUND
+            c.drawLine(w * 0.72f, h / 2, w * 0.95f, h / 2, p)
         }
     }
 
@@ -366,6 +444,13 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private val SOCKET_TOP = android.graphics.Path().apply { moveTo(166f, 80f); lineTo(186f, 80f); lineTo(182f, 92f); lineTo(170f, 92f); close() }
         private val CABLE = android.graphics.Path().apply { moveTo(190f, 196f); cubicTo(214f, 214f, 236f, 226f, 252f, 248f) }
         private val BOLT = android.graphics.Path().apply { moveTo(182f, 112f); lineTo(160f, 146f); lineTo(176f, 146f); lineTo(170f, 174f); lineTo(194f, 136f); lineTo(178f, 136f); close() }
+        /** A lightning bolt [size] tall, centred on [cx], [cy]. */
+        private fun bolt(cx: Float, cy: Float, size: Float) = android.graphics.Path().apply {
+            val u = size / 10
+            moveTo(cx + u * 1.2f, cy - u * 5); lineTo(cx - u * 2.6f, cy + u * 0.8f); lineTo(cx - u * 0.1f, cy + u * 0.8f)
+            lineTo(cx - u * 1.2f, cy + u * 5); lineTo(cx + u * 2.6f, cy - u * 0.8f); lineTo(cx + u * 0.1f, cy - u * 0.8f); close()
+        }
+
         /** The truck's button shape, for other screens (SettingsPanel). */
         fun chamfer(fill: Int, stroke: Int, cut: Float): android.graphics.drawable.Drawable = Chamfer(fill, stroke, cut)
         private const val GREEN = 0xFF81C995.toInt()

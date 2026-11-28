@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.24-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Driver map card: the playing app's icon sits right before the song's name, leaving the bottom of the card free.
+- Truck bar: the driving meter now looks like GM's on the driver display. GM's battery icon on the left (its bolt turns green while regen fills the battery), GM's red bolt-minus on the right, a thin line with end ticks and a double-bar marker, and no "Regen / 0 / Power" words. Zero sits a quarter of the way in, so regen (up to 150 kW) has the short side and power (up to 400 kW) the long one, both straight-line, so 200 kW reads halfway along the power side. Charging still shows the battery bar and limit.
+
 ## 0.8.23-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Driver map card: no arrival line (Android Auto shows its own under the map now); now playing sits a little lower, clear of GM's N; the app playing shows as its icon, taken from the truck's own copy of that app (its name when the truck doesn't have it); the battery uses GM's own glyph (minus and plus inside, nub on the left) next to the %.
 
