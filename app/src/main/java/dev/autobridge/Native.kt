@@ -14,7 +14,7 @@ object Native {
         fun onVideoFocus(projected: Boolean)                 // false: phone asked to show the car's own UI
         fun onEnded(reason: String)
         fun onNowPlaying(song: String?, artist: String?, album: String?, art: ByteArray?, durationSec: Int)  // null/-1: unchanged
-        fun onPlayback(state: Int, positionSec: Int)        // state: 1 stopped, 2 playing, 3 paused
+        fun onPlayback(state: Int, positionSec: Int, source: String?)  // state: 1 stopped, 2 playing, 3 paused; source: the app playing (null: unchanged)
         fun onNavStatus(status: Int)                         // 0 unavailable, 1 active, 2 inactive, 3 rerouting
         fun onNavStep(type: Int, exit: Int, road: String?, cue: String?, destination: String?)
         fun onNavLegacyTurn(event: Int, side: Int, exit: Int, road: String?)

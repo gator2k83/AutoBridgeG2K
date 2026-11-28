@@ -16,16 +16,6 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.graphics.Bitmap
-import android.media.MediaMetadata
-import android.media.session.MediaController
-import android.media.session.PlaybackState
-import android.text.TextUtils
-import android.util.TypedValue
-import android.view.View
 import java.lang.ref.WeakReference
 
 /**
@@ -65,8 +55,8 @@ object DriverMap {
      * shortcut: measured from photos of a 2025 Sierra EV; make it adjustable if another truck's gauges differ.
      */
     private const val MAP_LEFT = 0.30f
-    /** Where GM's speed block starts, from the top: the card ends a little above it. */
-    private const val CARD_BOTTOM = 0.57f
+    /** Where GM's speed block starts, from the top: the card ends right on it. */
+    private const val CARD_BOTTOM = 0.60f
 
     /**
      * Where GM still draws over the map, as parts of the whole display (top, right, bottom): the outside temperature
@@ -130,19 +120,12 @@ object DriverMap {
     }
 
     /** Full-screen, untouchable picture on the driver display; the video's margins fall off its edges. */
+    /** Full-screen, untouchable driver display: the map right of GM's speed block, our card ([DriverCard]) above it. */
     class DriverScreen : Activity(), SurfaceHolder.Callback {
         private lateinit var root: FrameLayout
         private lateinit var mapBox: FrameLayout
         private lateinit var view: SurfaceView
-        private lateinit var card: LinearLayout
-        private lateinit var art: ImageView
-        private lateinit var song: TextView
-        private lateinit var artist: TextView
-        private var media: MediaController? = null
-        private val onMedia = object : MediaController.Callback() {
-            override fun onMetadataChanged(m: MediaMetadata?) = showSong()
-            override fun onPlaybackStateChanged(state: PlaybackState?) = showSong()
-        }
+        private lateinit var card: DriverCard
 
         override fun onCreate(state: Bundle?) {
             super.onCreate(state)
@@ -152,24 +135,10 @@ object DriverMap {
             view = SurfaceView(this).apply { holder.addCallback(this@DriverScreen) }
             // The map in its own box right of GM's speed block; the box crops the video's margins off its edges.
             mapBox = FrameLayout(this).apply { clipChildren = true; addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
-            root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(mapBox) }
-            art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            song = label(Fonts.BOLD, WHITE)
-            song.maxLines = 3
-            artist = label(Fonts.REGULAR, MUTED).apply { maxLines = 1 }
-            card = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
-                addView(art)
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(song); addView(artist)
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-            }
-            root.addView(card)
+            card = DriverCard(this)
+            root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(mapBox); addView(card) }
             setContentView(root)
             root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
-            media = MediaController(this, NowPlaying.session(this).sessionToken).also { it.registerCallback(onMedia) }
-            showSong()
             Log.i(TAG, "driver map: screen open on display ${display?.displayId}")
         }
 
@@ -181,38 +150,9 @@ object DriverMap {
             val w = mw * v.codecW / v.contentW
             val h = mh * v.codecH / v.contentH
             if (view.layoutParams.width != w || view.layoutParams.height != h) view.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
-            placeCard(root.width - mw, (root.height * CARD_BOTTOM).toInt())
-        }
-
-        private fun label(weight: Int, color: Int) = TextView(this).apply {
-            typeface = Fonts.of(context, weight); setTextColor(color); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-        }
-
-        /** The whole top of the left column, [width] x [height] from the top-left corner, sized from the display. */
-        private fun placeCard(width: Int, height: Int) {
-            if (card.layoutParams?.width == width && card.layoutParams?.height == height) return
-            val pad = height / 12
-            card.layoutParams = FrameLayout.LayoutParams(width, height)
-            card.setPadding(pad, pad, pad, pad)
-            card.background = TruckBar.chamfer(BLACK, OUTLINE, pad.toFloat())
-            val side = ((height - 2 * pad) * 0.5f).toInt()  // the cover beside the words, leaving them most of the width
-            art.layoutParams = LinearLayout.LayoutParams(side, side).apply { marginEnd = pad }
-            song.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.085f)
-            artist.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.068f)
-        }
-
-        /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). Hidden until there is one. */
-        private fun showSong() {
-            val m = media?.metadata
-            val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
-            // "Android Auto" is the placeholder title set on connecting, before the phone says what's playing.
-            if (title.isNullOrBlank() || title == "Android Auto") { card.visibility = View.GONE; return }
-            song.text = title
-            artist.text = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
-            val cover: Bitmap? = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-            art.setImageBitmap(cover); art.visibility = if (cover == null) View.GONE else View.VISIBLE
-            card.alpha = if (media?.playbackState?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused: dimmed
-            card.visibility = View.VISIBLE
+            // The whole column above GM's speed block, flush with its right edge and its top.
+            val cw = root.width - mw; val ch = (root.height * CARD_BOTTOM).toInt()
+            if (card.layoutParams.width != cw || card.layoutParams.height != ch) { card.layoutParams = FrameLayout.LayoutParams(cw, ch); card.size(cw, ch) }
         }
 
         override fun surfaceCreated(holder: SurfaceHolder) = surfaceIs(holder.surface)
@@ -220,7 +160,6 @@ object DriverMap {
         override fun surfaceDestroyed(holder: SurfaceHolder) = surfaceIs(null)
 
         override fun onDestroy() {
-            media?.unregisterCallback(onMedia); media = null
             if (screen?.get() === this) screen = null
             super.onDestroy()
         }

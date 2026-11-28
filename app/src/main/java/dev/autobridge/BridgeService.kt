@@ -632,7 +632,7 @@ class BridgeService : Service() {
         }
         override fun onNowPlaying(song: String?, artist: String?, album: String?, art: ByteArray?, durationSec: Int) =
             NowPlaying.metadata(song, artist, album, art, durationSec)
-        override fun onPlayback(state: Int, positionSec: Int) = NowPlaying.playback(state, positionSec)
+        override fun onPlayback(state: Int, positionSec: Int, source: String?) = NowPlaying.playback(state, positionSec, source)
         override fun onNavStatus(status: Int) = ClusterNav.status(status)
         override fun onNavStep(type: Int, exit: Int, road: String?, cue: String?, destination: String?) = ClusterNav.step(type, exit, road, cue, destination)
         override fun onNavLegacyTurn(event: Int, side: Int, exit: Int, road: String?) = ClusterNav.legacyTurn(event, side, exit, road)

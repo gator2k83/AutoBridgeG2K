@@ -93,7 +93,7 @@ struct Listener {
         onVideoFocus = e->GetMethodID(c, "onVideoFocus", "(Z)V");
         onEnded = e->GetMethodID(c, "onEnded", "(Ljava/lang/String;)V");
         onNowPlaying = e->GetMethodID(c, "onNowPlaying", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BI)V");
-        onPlayback = e->GetMethodID(c, "onPlayback", "(II)V");
+        onPlayback = e->GetMethodID(c, "onPlayback", "(IILjava/lang/String;)V");
         onNavStatus = e->GetMethodID(c, "onNavStatus", "(I)V");
         onNavStep = e->GetMethodID(c, "onNavStep", "(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
         onNavLegacyTurn = e->GetMethodID(c, "onNavLegacyTurn", "(IIILjava/lang/String;)V");
@@ -116,7 +116,11 @@ struct Listener {
         call(onNowPlaying, a, b, c, d, durationSec);
         drop({a, b, c, d});
     }
-    void playback(int state, int positionSec) { call(onPlayback, state, positionSec); }
+    void playback(int state, int positionSec, const std::string &source) {
+        jstring a = str(source, !source.empty());
+        call(onPlayback, state, positionSec, a);
+        drop({a});
+    }
     void navStatus(int status) { call(onNavStatus, status); }
     void navStep(int type, int exit, const std::string &road, const std::string &cue, const std::string &dest) {
         jstring a = str(road, !road.empty()), b = str(cue, !cue.empty()), c = str(dest, !dest.empty());
@@ -606,7 +610,8 @@ struct NowPlaying : Base, aasdk::channel::mediaplaybackstatus::IMediaPlaybackSta
         ch->receive(shared_from_this());
     }
     void onPlaybackUpdate(const aap_protobuf::service::mediaplayback::message::MediaPlaybackStatus &p) override {
-        s.listener.playback(p.has_state() ? (int) p.state() : -1, p.has_playback_seconds() ? (int) p.playback_seconds() : -1);
+        s.listener.playback(p.has_state() ? (int) p.state() : -1, p.has_playback_seconds() ? (int) p.playback_seconds() : -1,
+                            p.has_media_source() ? p.media_source() : "");
         ch->receive(shared_from_this());
     }
     void onChannelError(const Error &e) override { fail(e); }

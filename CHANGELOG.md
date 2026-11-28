@@ -3,6 +3,15 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.21-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Driver map card, all in GM's own font:
+  - Lined up with GM's speed block: same right edge, and it meets the block's top with no gap.
+  - GM's corner: the top-right is cut at an angle with a thin light edge that fades out, like GM's own panel.
+  - Top line: the time on the left, the truck's battery % on the right.
+  - Now playing with a thin bar showing how far into the song; while charging, the charging power and time to the limit instead.
+  - On a route: "Arrive 6:12 PM · 4.2 mi".
+  - The app playing (Spotify, NPR One…) along the bottom edge, from what Android Auto reports.
+
 ## 0.8.20-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Driver map: the map now starts at the right edge of GM's speed block instead of running under it, and the now-playing card fills the whole top of the left column above that block.
 
