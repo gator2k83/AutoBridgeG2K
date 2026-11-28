@@ -54,7 +54,7 @@ class WirelessTest {
     }
 
     @Test fun versionRequestCarriesEndpointInField6() {
-        val endpoint = byteArrayOf(0x0a, 8) + "10.0.0.1".toByteArray() + byteArrayOf(0x10, 0xa0.toByte(), 0x29)  // 5280
+        val endpoint = byteArrayOf(0x0a, 8) + "10.0.0.1".toByteArray() + byteArrayOf(0x10, 0x88.toByte(), 0x31)  // 6280 (DEV-ONLY: real 5280 is 0xa0, 0x29)
         val expected = byteArrayOf(0x08, 4, 0x10, 1, 0x32, endpoint.size.toByte()) + endpoint
         assertArrayEquals(expected, Wireless.versionRequest("10.0.0.1", Wireless.PHONE_AA_PORT))
     }

@@ -23,11 +23,11 @@ import kotlin.concurrent.thread
  */
 class RelayService : Service() {
     companion object {
-        const val AA_PORT = 5280   // must match Wireless.PHONE_AA_PORT in the car app
-        const val CAR_PORT = 5300  // must match Wireless.PHONE_CAR_PORT in the car app
-        const val LOG_PORT = 5301  // must match Wireless.PHONE_LOG_PORT in the car app
-        const val LOG_REQUEST_PORT = 5302  // must match Wireless.PHONE_LOG_REQUEST_PORT in the car app
-        const val SETUP_PORT = 5303  // must match Wireless.PHONE_SETUP_PORT in the car app
+        const val AA_PORT = 6280   // must match Wireless.PHONE_AA_PORT in the car app (DEV-ONLY: real is 5xxx)
+        const val CAR_PORT = 6300  // must match Wireless.PHONE_CAR_PORT in the car app (DEV-ONLY: real is 5xxx)
+        const val LOG_PORT = 6301  // must match Wireless.PHONE_LOG_PORT in the car app (DEV-ONLY: real is 5xxx)
+        const val LOG_REQUEST_PORT = 6302  // must match Wireless.PHONE_LOG_REQUEST_PORT in the car app (DEV-ONLY: real is 5xxx)
+        const val SETUP_PORT = 6303  // must match Wireless.PHONE_SETUP_PORT in the car app (DEV-ONLY: real is 5xxx)
         /** As the truck's FIRST_PING_MS: room for a slow search for the phone on the hotspot. */
         private const val AA_WAIT_MS = 60_000L
         private const val AA_GRACE_MS = 2_500L

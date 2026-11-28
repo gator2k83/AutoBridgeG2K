@@ -50,7 +50,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="AutoBridge"
+        android:label="Dev AutoBridge"
         android:icon="@drawable/ic_bridge"
         android:theme="@style/AutoBridge">
 
@@ -98,7 +98,7 @@
         <service
             android:name=".VoiceService"
             android:exported="true"
-            android:label="AutoBridge (Android Auto Assistant)"
+            android:label="Dev AutoBridge (Android Auto Assistant)"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
             <meta-data android:name="android.voice_interaction" android:resource="@xml/voice_assistant" />
@@ -107,7 +107,7 @@
             android:name=".VoiceSessionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
-        <service android:name=".VoiceRecognitionService" android:exported="true" android:label="AutoBridge">
+        <service android:name=".VoiceRecognitionService" android:exported="true" android:label="Dev AutoBridge">
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
         </service>
 

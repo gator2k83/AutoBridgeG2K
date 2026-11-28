@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.autobridge.phone"
+        applicationId = "dev.autobridge.dev.phone"  // DEV-ONLY: own app beside the real AutoBridge Phone
         minSdk = 29
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1

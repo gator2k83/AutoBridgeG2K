@@ -94,7 +94,7 @@ class MainActivity : Activity() {
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(ImageView(context).apply { setImageResource(R.drawable.ic_bridge); setColorFilter(MUTED) }, LinearLayout.LayoutParams(dp(20), dp(20)))
-                addView(text(15f, MUTED).apply { text = "AutoBridge Phone"; setPadding(dp(8), 0, 0, 0) })
+                addView(text(15f, MUTED).apply { text = "Dev AutoBridge Phone"; setPadding(dp(8), 0, 0, 0) })
             })
             addView(statusPanel, lp(18))
 

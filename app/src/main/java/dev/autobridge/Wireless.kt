@@ -16,14 +16,14 @@ object Wireless {
     // The car's hotspot blocks phone -> car connections, so the AutoBridge Phone app relays:
     // Android Auto connects to the relay on its own phone (127.0.0.1:PHONE_AA_PORT) and the car
     // connects out to the relay on PHONE_CAR_PORT. Must match phone/.../RelayService.kt.
-    const val PHONE_AA_PORT = 5280  // the phone may remember this port for the truck from earlier SierraLink use
-    const val PHONE_CAR_PORT = 5300
+    const val PHONE_AA_PORT = 6280  // DEV-ONLY: real AutoBridge uses 5280 (the phone may remember this port for the truck from earlier SierraLink use)
+    const val PHONE_CAR_PORT = 6300  // DEV-ONLY: real 5300
     /** The phone app saves logs the car sends here. Must match LogReceiver in the phone app. */
-    const val PHONE_LOG_PORT = 5301
+    const val PHONE_LOG_PORT = 6301  // DEV-ONLY: real 5301
     /** The car holds a line open here so the phone app's "Send log" can ask for one. Must match RelayService. */
-    const val PHONE_LOG_REQUEST_PORT = 5302
+    const val PHONE_LOG_REQUEST_PORT = 6302  // DEV-ONLY: real 5302
     /** A truck with no Wi-Fi details asks the phone app for them here. Must match RelayService.SETUP_PORT. */
-    const val PHONE_SETUP_PORT = 5303
+    const val PHONE_SETUP_PORT = 6303  // DEV-ONLY: real 5303
     /** A BSSID: six pairs of hex digits joined by colons. */
     val MAC = Regex("([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}")
 

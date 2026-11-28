@@ -10,7 +10,7 @@ android {
     useLibrary("android.car")
 
     defaultConfig {
-        applicationId = "dev.autobridge.car"
+        applicationId = "dev.autobridge.dev.car"  // DEV-ONLY: own app beside the real AutoBridge
         minSdk = 29
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1

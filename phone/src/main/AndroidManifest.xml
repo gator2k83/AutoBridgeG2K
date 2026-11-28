@@ -14,7 +14,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="AutoBridge Phone"
+        android:label="Dev AutoBridge Phone"
         android:icon="@drawable/ic_bridge"
         android:theme="@style/AutoBridgePhone">
 
