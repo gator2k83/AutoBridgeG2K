@@ -561,6 +561,16 @@ class BridgeService : Service() {
                     catch (e: IOException) { say("Screenshot not sent: ${e.message}") }
                 }
             }
+            // The driver display too, while the driver map is up: a second picture next to it.
+            DriverMap.shot { b ->
+                b ?: return@shot
+                thread(name = "ab-shot-driver") {
+                    val png = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                    val name = Logs.name("driver").removeSuffix(".txt") + ".png"
+                    try { Logs.send(ip, carIp(), name, png, sealCode()); say("Driver display saved on the phone: $name") }
+                    catch (e: IOException) { say("Driver display screenshot not sent: ${e.message}") }
+                }
+            }
         }
     }
 

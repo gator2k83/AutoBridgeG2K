@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.31-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Screenshots: while the driver map is up, a second picture of the driver display (map and card) is saved on the phone next to the usual one, named ...-driver.png. GM's own gauges aren't in it: GM draws them over AutoBridge, and apps can't capture them.
+
 ## 0.8.30-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Driver map card: trip miles show even when the truck doesn't share its odometer (the distance is added up from the speed instead). The odometer still wins when it's there.
 

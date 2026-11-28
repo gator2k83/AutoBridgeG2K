@@ -112,6 +112,9 @@ object DriverMap {
 
     fun close() { screen?.get()?.finish(); screen = null }
 
+    /** The driver display as AutoBridge draws it (map and card; not GM's gauges, drawn over it by GM), or null when it isn't up. Main thread. */
+    fun shot(done: (android.graphics.Bitmap?) -> Unit) = (screen?.get() as? DriverScreen)?.shot(done) ?: done(null)
+
     private fun surfaceIs(s: Surface?) { surface = s; onSurface?.invoke() }
 
     /** GM's turn arrows (ClusterNavService) on or off; off while the map has the driver display. */
@@ -156,6 +159,33 @@ object DriverMap {
             // The whole column above GM's speed block, flush with its right edge and its top.
             val cw = root.width - mw - CARD_TRIM; val ch = (root.height * CARD_BOTTOM).toInt()
             if (card.layoutParams.width != cw || card.layoutParams.height != ch) { card.layoutParams = FrameLayout.LayoutParams(cw, ch); card.size(cw, ch) }
+        }
+
+        /**
+         * Like the main screen's own screenshot: the card drawn from its views, the map copied from its video layer
+         * (which View.draw can't see) and laid in underneath, inside the map's box.
+         */
+        fun shot(done: (android.graphics.Bitmap?) -> Unit) {
+            if (root.width == 0) return done(null)
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            val bg = root.background
+            root.background = null  // the black behind would hide the map laid in underneath
+            try { root.draw(c) } finally { root.background = bg }
+            fun finish(video: android.graphics.Bitmap?) {
+                video?.let {
+                    c.save(); c.clipRect(mapBox.left, mapBox.top, mapBox.right, mapBox.bottom)
+                    val under = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OVER) }
+                    c.drawBitmap(it, (mapBox.left + view.left).toFloat(), (mapBox.top + view.top).toFloat(), under)
+                    c.restore()
+                }
+                c.drawColor(android.graphics.Color.BLACK, android.graphics.PorterDuff.Mode.DST_OVER)
+                done(b)
+            }
+            if (!view.holder.surface.isValid || view.width == 0) return finish(null)
+            val v = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            android.view.PixelCopy.request(view, v, { r -> finish(v.takeIf { r == android.view.PixelCopy.SUCCESS }) },
+                android.os.Handler(android.os.Looper.getMainLooper()))
         }
 
         override fun surfaceCreated(holder: SurfaceHolder) = surfaceIs(holder.surface)
