@@ -57,7 +57,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val batteryIcon = BatteryIcon()
     private val clock = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
     private val art = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val song = label(Fonts.BOLD, WHITE, lines = 2)
+    private val song = label(Fonts.BOLD, WHITE)  // one line, "…" when long: a two-line title pushed the artist and bar down
     private val artist = label(Fonts.REGULAR, MUTED)
     private val progress = Progress(c)
     private val appIcon = ImageView(c)
