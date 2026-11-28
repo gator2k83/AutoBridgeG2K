@@ -1,29 +1,20 @@
 package dev.autobridge
 
-import androidx.car.app.model.Distance
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalTime
 
 class CardTextTest {
     private val sixPm = LocalTime.of(18, 0)
 
-    @Test fun arrivalUsesAndroidAutosOwnDistance() {
-        // 12 minutes away, 4.2 mi as Android Auto shows it
-        assertEquals("Arrive 6:12 PM · 4.2 mi", CardText.arrival(720, 6759, 4200, Distance.UNIT_MILES, sixPm, h24 = false, miles = true))
-        assertEquals("Arrive 18:12 · 4.2 mi", CardText.arrival(720, 6759, 4200, Distance.UNIT_MILES, sixPm, h24 = true, miles = true))
-    }
-
-    @Test fun arrivalFallsBackToMetresInTheTrucksUnits() {
-        assertEquals("Arrive 6:12 PM · 4.2 mi", CardText.arrival(720, 6759, -1, 0, sixPm, h24 = false, miles = true))
-        assertEquals("Arrive 6:12 PM · 6.8 km", CardText.arrival(720, 6759, -1, 0, sixPm, h24 = false, miles = false))
-        assertEquals("Arrive 6:12 PM · 12 mi", CardText.arrival(720, -1, 12300, Distance.UNIT_MILES, sixPm, h24 = false, miles = true))
-    }
-
-    @Test fun noArrivalUntilAndroidAutoSaysWhen() {
-        assertNull(CardText.arrival(-1, 6759, 4200, Distance.UNIT_MILES, sixPm, h24 = false, miles = true))
-        assertEquals("Arrive 6:12 PM", CardText.arrival(720, -1, -1, 0, sixPm, h24 = false, miles = true))
+    @Test fun findsTheTrucksCopyOfThePhoneApp() {
+        val truck = listOf("Audible", "Dev AutoBridge", "NPR", "Pocket Casts", "Spotify", "YouTube Music")
+        assertEquals(5, CardText.sameApp("YouTube Music", truck))
+        assertEquals(4, CardText.sameApp("spotify", truck))
+        assertEquals(3, CardText.sameApp("Pocket-Casts", truck))
+        assertEquals(2, CardText.sameApp("NPR One", truck))  // "NPR" is inside "NPR One"
+        assertEquals(-1, CardText.sameApp("Pandora", truck))
+        assertEquals(-1, CardText.sameApp("", truck))
     }
 
     @Test fun chargingShowsPowerAndTimeToTheLimit() {

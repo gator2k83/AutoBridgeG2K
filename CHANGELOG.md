@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.23-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Driver map card: no arrival line (Android Auto shows its own under the map now); now playing sits a little lower, clear of GM's N; the app playing shows as its icon, taken from the truck's own copy of that app (its name when the truck doesn't have it); the battery uses GM's own glyph (minus and plus inside, nub on the left) next to the %.
+
 ## 0.8.22-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Driver map comes back after switching GM's driver display pages: the map keeps decoding while hidden and continues as soon as it's shown again, instead of staying black until a force close.
 - Driver map: Android Auto keeps your car and the speed limit above GM's bottom strip (PARK, odometer, PRND), which covers the bottom of the map.
