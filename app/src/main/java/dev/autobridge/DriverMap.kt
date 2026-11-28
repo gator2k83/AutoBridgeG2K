@@ -55,14 +55,15 @@ object DriverMap {
      * shortcut: measured from photos of a 2025 Sierra EV; make it adjustable if another truck's gauges differ.
      */
     private const val MAP_LEFT = 0.30f
-    /** Where GM's speed block starts, from the top: the card ends right on it. */
-    private const val CARD_BOTTOM = 0.60f
+    /** Where GM's speed block starts, from the top (it's drawn over anything of ours below): the card ends right on it. */
+    private const val CARD_BOTTOM = 0.50f
 
     /**
      * Where GM still draws over the map, as parts of the whole display (top, right, bottom): the outside temperature
-     * at the top, the seatbelt/doors icons on the right. Android Auto keeps its car, route, turn card and speed limit clear of them.
+     * at the top, its frame on the right, and the strip along the bottom (PARK, odometer, PRND), which covers about
+     * the bottom sixth. Android Auto keeps its car, route, turn card and speed limit clear of them.
      */
-    private val GM_COVERS = floatArrayOf(0.08f, 0.06f, 0.04f)
+    private val GM_COVERS = floatArrayOf(0.10f, 0.06f, 0.17f)
 
     /** The map's own area: the display right of GM's speed block. */
     fun mapWidth(w: Int) = (w * (1 - MAP_LEFT)).toInt()
@@ -159,7 +160,12 @@ object DriverMap {
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
         override fun surfaceDestroyed(holder: SurfaceHolder) = surfaceIs(null)
 
+        // Logged so a sent log shows what GM does to this screen when the driver switches its pages.
+        override fun onStart() { super.onStart(); Log.i(TAG, "driver map: screen shown") }
+        override fun onStop() { Log.i(TAG, "driver map: screen hidden"); super.onStop() }
+
         override fun onDestroy() {
+            Log.i(TAG, "driver map: screen closed")
             if (screen?.get() === this) screen = null
             super.onDestroy()
         }

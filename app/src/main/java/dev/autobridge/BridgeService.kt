@@ -451,7 +451,7 @@ class BridgeService : Service() {
         val driver = if (prefs.driverMap) DriverMap.find(this) else null
         val driverCfg = driver?.let { DriverMap.offer(it.w, it.h) }
         if (driver != null) {
-            driverDecoder = VideoDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720) {
+            driverDecoder = VideoDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720, keepWhileHidden = true) {
                 main.post { handle.takeIf { it != 0L }?.let { h -> Native.driverFocus(h) } }
             }
             DriverMap.onSurface = ::driverSurfaceChanged

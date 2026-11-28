@@ -66,22 +66,23 @@ object CardText {
 }
 
 /**
- * The driver display's left column above GM's speed block, in GM's font: the time and battery % on top, then
+ * The driver display's left column above GM's speed block, in GM's font: the battery (icon and %) and the time on top, then
  * now playing (cover, song, artist, how far in) or, while charging, the charging power and time to the limit,
  * then the arrival time on a route, and the app playing along the bottom edge. Updated once a second.
  */
 class DriverCard(c: Context) : LinearLayout(c) {
-    private val clock = label(Fonts.MEDIUM, WHITE)
-    private val battery = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
+    private val battery = label(Fonts.MEDIUM, WHITE)
+    private val batteryIcon = BatteryIcon()
+    private val clock = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
     private val art = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val song = label(Fonts.BOLD, WHITE, lines = 2)
     private val artist = label(Fonts.REGULAR, MUTED)
     private val progress = Progress(c)
     private val words = LinearLayout(c).apply { orientation = VERTICAL; addView(song); addView(artist); addView(progress) }
-    private val mediaRow = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
+    private val mediaRow = LinearLayout(c).apply { gravity = Gravity.TOP; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
     private val arrival = label(Fonts.MEDIUM, WHITE)
     private val app = label(Fonts.MEDIUM, MUTED).apply { letterSpacing = 0.14f }
-    private val gap = View(c)  // keeps the song below GM's N, drawn over this column's top
+    private val gap = View(c)  // keeps the song just below GM's N, drawn over this column's top
     private val media = MediaController(c, NowPlaying.session(c).sessionToken)
     private val tick = object : Runnable {
         override fun run() { refresh(); postDelayed(this, 1000) }
@@ -89,11 +90,13 @@ class DriverCard(c: Context) : LinearLayout(c) {
 
     init {
         orientation = VERTICAL
-        addView(LinearLayout(c).apply { addView(clock, LayoutParams(0, -2, 1f)); addView(battery, LayoutParams(0, -2, 1f)) })
+        // Battery on the left (left of GM's N, where there's less room), the time on the right.
+        addView(LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(battery, LayoutParams(0, -2, 1f)); addView(clock, LayoutParams(0, -2, 1f)) })
         addView(gap)
-        addView(mediaRow, LayoutParams(-1, 0, 1f))
+        addView(mediaRow)
         addView(arrival)
         addView(app)
+        addView(View(c), LayoutParams(1, 0, 1f))  // spare height at the bottom, above GM's speed block
     }
 
     private fun label(weight: Int, color: Int, lines: Int = 1) = TextView(context).apply {
@@ -102,17 +105,20 @@ class DriverCard(c: Context) : LinearLayout(c) {
 
     /** Everything sized from the card's height, so it scales with any driver display. */
     fun size(width: Int, height: Int) {
-        val pad = height / 14
-        setPadding(pad, pad / 2, pad, pad / 2)
+        val pad = height / 18
+        setPadding(pad, pad / 2, pad, 0)
         background = GmEdge(width * 0.06f, height / 160f + 1f)
         fun px(v: TextView, f: Float) = v.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * f)
-        px(clock, 0.075f); px(battery, 0.075f)
-        px(song, 0.085f); px(artist, 0.068f); px(arrival, 0.07f); px(app, 0.052f)
-        gap.layoutParams = LayoutParams(1, (height * 0.08f).toInt())
+        px(battery, 0.10f); px(clock, 0.10f)
+        px(song, 0.12f); px(artist, 0.095f); px(arrival, 0.10f); px(app, 0.075f)
+        val iconH = (height * 0.075f).toInt()
+        batteryIcon.setBounds(0, 0, (iconH * 2.1f).toInt(), iconH)
+        battery.setCompoundDrawables(batteryIcon, null, null, null); battery.compoundDrawablePadding = pad / 2
+        gap.layoutParams = LayoutParams(1, (height * 0.05f).toInt())
         val side = (height * 0.36f).toInt()
         art.layoutParams = LayoutParams(side, side).apply { marginEnd = pad }
         progress.layoutParams = LayoutParams(-1, (height * 0.022f).toInt().coerceAtLeast(3)).apply { topMargin = pad / 2 }
-        (arrival.layoutParams as LayoutParams).topMargin = pad / 3
+        (arrival.layoutParams as LayoutParams).topMargin = pad / 2
         (app.layoutParams as LayoutParams).topMargin = pad / 3
     }
 
@@ -125,6 +131,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val t = BridgeService.latestTruck
         clock.text = now.format(DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm a", Locale.US))
         battery.text = t.batteryPercent?.let { "$it%" } ?: ""
+        batteryIcon.show(t.batteryPercent, t.charging); battery.visibility = if (t.batteryPercent == null) INVISIBLE else VISIBLE
         if (t.charging) showCharging(t, now) else showSong()
         val r = ClusterNav.route
         val miles = t.miles ?: Truck.localeMiles()
@@ -174,6 +181,35 @@ class DriverCard(c: Context) : LinearLayout(c) {
             mark?.let { p.color = MUTED; val x = width * it; c.drawRect(x - r / 2, -h, x + r / 2, h * 2, p) }
         }
     }
+}
+
+/** A small battery like GM's: outline, nub, and a fill for the charge (green while charging). */
+class BatteryIcon : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var level = 0f
+    private var charging = false
+
+    fun show(percent: Int?, charging: Boolean) {
+        val l = (percent ?: 0) / 100f
+        if (l != level || charging != this.charging) { level = l; this.charging = charging; invalidateSelf() }
+    }
+
+    override fun draw(c: Canvas) {
+        val b = bounds; val h = b.height().toFloat(); val line = h / 9
+        val nub = h * 0.18f
+        val body = android.graphics.RectF(b.left + line / 2, b.top + line / 2, b.right - nub - line / 2, b.bottom - line / 2)
+        p.style = Paint.Style.STROKE; p.strokeWidth = line; p.color = WHITE
+        c.drawRoundRect(body, line * 1.5f, line * 1.5f, p)
+        p.style = Paint.Style.FILL
+        c.drawRect(body.right + line / 2, b.top + h * 0.3f, b.right.toFloat(), b.bottom - h * 0.3f, p)
+        val inner = android.graphics.RectF(body.left + line * 1.5f, body.top + line * 1.5f, body.right - line * 1.5f, body.bottom - line * 1.5f)
+        p.color = if (charging) 0xFF81C995.toInt() else WHITE
+        c.drawRect(inner.left, inner.top, inner.left + inner.width() * level, inner.bottom, p)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 /**
