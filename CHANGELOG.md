@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.27-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Driver map card: flat black all the way up (no corner or edge design), and 10 px narrower so its right edge lines up with GM's speed block.
+- Driver map card: the song's progress is a squiggle like Google's music player: the played part a wave that rolls while playing (flat while paused), a small upright thumb, then a straight line for what's left. The charging bar stays straight.
+
 ## 0.8.26-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Truck bar: every red (power meter and number, power icon, parking-brake brackets, low battery) is now the same red as the lit buttons, not the old pinkish red.
 

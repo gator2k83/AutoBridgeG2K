@@ -57,6 +57,8 @@ object DriverMap {
     private const val MAP_LEFT = 0.30f
     /** Where GM's speed block starts, from the top (it's drawn over anything of ours below): the card ends right on it. */
     private const val CARD_BOTTOM = 0.50f
+    /** The card ends this many px short of the map, flush with GM's speed block below it instead of past it. */
+    private const val CARD_TRIM = 10
 
     /**
      * Where GM still draws over the map, as parts of the whole display (top, right, bottom): the outside temperature
@@ -152,7 +154,7 @@ object DriverMap {
             val h = mh * v.codecH / v.contentH
             if (view.layoutParams.width != w || view.layoutParams.height != h) view.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
             // The whole column above GM's speed block, flush with its right edge and its top.
-            val cw = root.width - mw; val ch = (root.height * CARD_BOTTOM).toInt()
+            val cw = root.width - mw - CARD_TRIM; val ch = (root.height * CARD_BOTTOM).toInt()
             if (card.layoutParams.width != cw || card.layoutParams.height != ch) { card.layoutParams = FrameLayout.LayoutParams(cw, ch); card.size(cw, ch) }
         }
 
