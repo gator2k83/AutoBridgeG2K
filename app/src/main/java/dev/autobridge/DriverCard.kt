@@ -140,7 +140,9 @@ class DriverCard(c: Context) : LinearLayout(c) {
         if (t.charging) showCharging(t, now) else showSong()
         val miles = t.miles ?: Truck.localeMiles()
         val start = BridgeService.tripStartKm; val odo = t.odometerKm
-        trip.text = if (start != null && odo != null) CardText.trip((odo - start) * 1000, miles) else ""
+        // The odometer when the truck shares it, else the distance added up from the speed.
+        val meters = if (start != null && odo != null) (odo - start) * 1000 else BridgeService.tripSpeedM
+        trip.text = meters?.let { CardText.trip(it, miles) } ?: ""
         val r = ClusterNav.route
         val left = if (r.active) CardText.arriveBattery(t.batteryPercent, t.rangeM, r.destMeters) else null
         arrive.text = left?.let { "Arrive $it%" } ?: ""

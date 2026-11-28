@@ -52,6 +52,9 @@ class BridgeService : Service() {
         @Volatile var latestTruck = Truck()
         /** The odometer when this trip began (the first reading, or a phone connecting after 10+ minutes away). */
         @Volatile var tripStartKm: Float? = null
+        /** This trip's metres added up from the speed: the trip when the truck doesn't share its odometer. Null until a speed arrives. */
+        @Volatile var tripSpeedM: Float? = null
+        private var lastSpeedNs = 0L
         private const val NEW_TRIP_MS = 10 * 60_000L
         /** Name of the phone that last connected over Bluetooth (settings page). */
         @Volatile var phoneName: String? = null
@@ -444,7 +447,7 @@ class BridgeService : Service() {
     private fun startSession(fd: Int) {
         if (!running) { ParcelFileDescriptor.adoptFd(fd).close(); return }  // this copy was stopped meanwhile
         // A phone connecting after 10+ minutes without one is a new trip; a quick reconnect mid-drive isn't.
-        if (lastSessionEnd != 0L && System.currentTimeMillis() - lastSessionEnd > NEW_TRIP_MS) tripStartKm = truck.odometerKm
+        if (lastSessionEnd != 0L && System.currentTimeMillis() - lastSessionEnd > NEW_TRIP_MS) { tripStartKm = truck.odometerKm; tripSpeedM = 0f }
         endSession()
         val plan = Display.config(this)
         val v = plan.main
@@ -678,7 +681,12 @@ class BridgeService : Service() {
                 if (v.status != CarPropertyValue.STATUS_AVAILABLE) return
                 val x = v.value
                 truck = when (v.propertyId) {
-                    VehiclePropertyIds.PERF_VEHICLE_SPEED -> truck.copy(speedMs = (x as? Float)?.let(Math::abs))  // negative in reverse
+                    VehiclePropertyIds.PERF_VEHICLE_SPEED -> (x as? Float)?.let(Math::abs).also { ms ->
+                        // Distance from speed x time since the last reading (gaps over 5 s, e.g. asleep, count as nothing).
+                        val dt = (v.timestamp - lastSpeedNs) / 1e9f
+                        if (ms != null) tripSpeedM = (tripSpeedM ?: 0f) + if (lastSpeedNs != 0L && dt in 0f..5f) (truck.speedMs ?: ms) * dt else 0f
+                        lastSpeedNs = v.timestamp
+                    }.let { truck.copy(speedMs = it) }
                     VehiclePropertyIds.GEAR_SELECTION -> truck.copy(gear = x as? Int)
                     VehiclePropertyIds.PARKING_BRAKE_ON -> truck.copy(parkingBrake = x as? Boolean)
                     VehiclePropertyIds.EV_BATTERY_LEVEL -> truck.copy(batteryWh = x as? Float)
