@@ -16,6 +16,16 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.graphics.Bitmap
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.PlaybackState
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.View
 import java.lang.ref.WeakReference
 
 /**
@@ -56,6 +66,13 @@ object DriverMap {
      * shortcut: measured from one photo of a 2025 Sierra EV; make it adjustable if another truck's gauges differ.
      */
     private val GM_COVERS = floatArrayOf(0.30f, 0.08f, 0.06f, 0.04f)
+
+    /**
+     * The now-playing card: in GM's left column, above its speed-limit sign and speed block (which start about
+     * 60% down), as parts of the display (left, top, width, bottom).
+     * shortcut: placed from one photo of a 2025 Sierra EV, like [GM_COVERS].
+     */
+    private val CARD = floatArrayOf(0.02f, 0.14f, 0.26f, 0.56f)
 
     /** [config] plus the clear area's insets in video pixels of the visible part, for bridge.cpp. */
     fun offer(w: Int, h: Int): IntArray {
@@ -113,6 +130,15 @@ object DriverMap {
     class DriverScreen : Activity(), SurfaceHolder.Callback {
         private lateinit var root: FrameLayout
         private lateinit var view: SurfaceView
+        private lateinit var card: LinearLayout
+        private lateinit var art: ImageView
+        private lateinit var song: TextView
+        private lateinit var artist: TextView
+        private var media: MediaController? = null
+        private val onMedia = object : MediaController.Callback() {
+            override fun onMetadataChanged(m: MediaMetadata?) = showSong()
+            override fun onPlaybackStateChanged(state: PlaybackState?) = showSong()
+        }
 
         override fun onCreate(state: Bundle?) {
             super.onCreate(state)
@@ -121,8 +147,22 @@ object DriverMap {
             screen = WeakReference(this)
             view = SurfaceView(this).apply { holder.addCallback(this@DriverScreen) }
             root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); clipChildren = true; addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
+            art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            song = label(Fonts.BOLD, WHITE)
+            artist = label(Fonts.REGULAR, MUTED)
+            card = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+                addView(art)
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(song); addView(artist)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            root.addView(card)  // above the map: the SurfaceView draws under the window's views
             setContentView(root)
             root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
+            media = MediaController(this, NowPlaying.session(this).sessionToken).also { it.registerCallback(onMedia) }
+            showSong()
             Log.i(TAG, "driver map: screen open on display ${display?.displayId}")
         }
 
@@ -132,6 +172,41 @@ object DriverMap {
             val w = root.width * v.codecW / v.contentW
             val h = root.height * v.codecH / v.contentH
             if (view.layoutParams.width != w || view.layoutParams.height != h) view.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+            placeCard(root.width, root.height)
+        }
+
+        private fun label(weight: Int, color: Int) = TextView(this).apply {
+            typeface = Fonts.of(context, weight); setTextColor(color); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+        }
+
+        /** Sized from the display, so it keeps its place on any size of driver display. */
+        private fun placeCard(w: Int, h: Int) {
+            val (l, t, cw, b) = CARD.toList()
+            val width = (w * cw).toInt(); val height = (h * (b - t)).toInt()
+            val pad = height / 10
+            val lp = FrameLayout.LayoutParams(width, height).apply { leftMargin = (w * l).toInt(); topMargin = (h * t).toInt() }
+            if (card.layoutParams?.width == width && card.layoutParams?.height == height) return
+            card.layoutParams = lp
+            card.setPadding(pad, pad, pad, pad)
+            card.background = TruckBar.chamfer(0xE6000000.toInt(), OUTLINE, pad.toFloat())  // mostly opaque: the map shows faintly through
+            val side = height - 2 * pad
+            art.layoutParams = LinearLayout.LayoutParams(side, side).apply { marginEnd = pad }
+            song.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.17f)
+            artist.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.13f)
+        }
+
+        /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). Hidden until there is one. */
+        private fun showSong() {
+            val m = media?.metadata
+            val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            // "Android Auto" is the placeholder title set on connecting, before the phone says what's playing.
+            if (title.isNullOrBlank() || title == "Android Auto") { card.visibility = View.GONE; return }
+            song.text = title
+            artist.text = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+            val cover: Bitmap? = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            art.setImageBitmap(cover); art.visibility = if (cover == null) View.GONE else View.VISIBLE
+            card.alpha = if (media?.playbackState?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused: dimmed
+            card.visibility = View.VISIBLE
         }
 
         override fun surfaceCreated(holder: SurfaceHolder) = surfaceIs(holder.surface)
@@ -139,6 +214,7 @@ object DriverMap {
         override fun surfaceDestroyed(holder: SurfaceHolder) = surfaceIs(null)
 
         override fun onDestroy() {
+            media?.unregisterCallback(onMedia); media = null
             if (screen?.get() === this) screen = null
             super.onDestroy()
         }
