@@ -449,7 +449,7 @@ class BridgeService : Service() {
             main.post { handle.takeIf { it != 0L }?.let { h -> Native.videoFocus(h, true) } }
         }.also { d -> surface?.let { d.attach(it) } }
         val driver = if (prefs.driverMap) DriverMap.find(this) else null
-        val driverCfg = driver?.let { DriverMap.config(it.w, it.h) }
+        val driverCfg = driver?.let { DriverMap.offer(it.w, it.h) }
         if (driver != null) {
             driverDecoder = VideoDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720) {
                 main.post { handle.takeIf { it != 0L }?.let { h -> Native.driverFocus(h) } }
@@ -461,7 +461,7 @@ class BridgeService : Service() {
         audio.holdFocus()
         NowPlaying.connected(this)
         startedAt = System.currentTimeMillis(); pinged = false
-        handle = Native.start(fd, plan.toArray(), truck.toArray(), gpsAllowed(), prefs.aaHidden, carInfo, driverCfg?.toArray(), Callbacks(++sessionId, plan))
+        handle = Native.start(fd, plan.toArray(), truck.toArray(), gpsAllowed(), prefs.aaHidden, carInfo, driverCfg, Callbacks(++sessionId, plan))
         main.removeCallbacks(watchdog); main.postDelayed(watchdog, 2000)
         watchGps()
         Log.i(TAG, "video offered: ${if (plan.hevc) "H.265" else "H.264"} " + plan.configs.joinToString { "${it.codecW}x${it.codecH}" } +

@@ -65,6 +65,7 @@ struct Config {
     std::vector<Tier> tiers;
     bool driver = false;  // also offer Android Auto's map for the driver display (DriverMap.kt)
     Tier driverTier{};
+    int driverClear[4] = {};  // left, top, right, bottom: where GM draws over the map, in visible video pixels
     const Tier &main() const { return tiers.front(); }  // all tiers share one shape; touch uses this one
 };
 
@@ -367,6 +368,15 @@ struct DriverVideo : Base, aasdk::channel::mediasink::video::IVideoMediaSinkServ
         v->set_height_margin(t.marginH);
         v->set_density(t.dpi);
         v->set_video_codec_type(media::shared::message::MEDIA_CODEC_VIDEO_H264_BP);
+        // Keep the car, route, turn card and speed limit out from under GM's gauges.
+        auto *ui = v->mutable_ui_config();
+        auto *m = ui->mutable_margins();
+        m->set_left(t.marginW / 2); m->set_right(t.marginW - t.marginW / 2);
+        m->set_top(t.marginH / 2); m->set_bottom(t.marginH - t.marginH / 2);
+        for (auto *in : {ui->mutable_content_insets(), ui->mutable_stable_content_insets()}) {
+            in->set_left(s.cfg.driverClear[0]); in->set_top(s.cfg.driverClear[1]);
+            in->set_right(s.cfg.driverClear[2]); in->set_bottom(s.cfg.driverClear[3]);
+        }
     }
     void next() { if (!dead) ch->receive(shared_from_this()); }
     void onChannelOpenRequest(const ctl::ChannelOpenRequest &) override {
@@ -920,12 +930,13 @@ JNIEXPORT jlong JNICALL Java_dev_autobridge_Native_start(JNIEnv *env, jobject, j
         const jint *x = &c[2 + i * 6];
         cfg.tiers.push_back(Tier{x[0], x[1], x[2], x[3], x[4], x[5]});
     }
-    // driver = VideoConfig.toArray() for the driver display, or null when it isn't offered
-    if (driverArr && env->GetArrayLength(driverArr) == 6) {
-        jint d[6];
-        env->GetIntArrayRegion(driverArr, 0, 6, d);
+    // driver = DriverMap.offer(): the video's 6 numbers then the clear area's 4, or null when it isn't offered
+    if (driverArr && env->GetArrayLength(driverArr) == 10) {
+        jint d[10];
+        env->GetIntArrayRegion(driverArr, 0, 10, d);
         cfg.driver = true;
         cfg.driverTier = Tier{d[0], d[1], d[2], d[3], d[4], d[5]};
+        for (int i = 0; i < 4; i++) cfg.driverClear[i] = d[6 + i];
     }
     jint t[5];
     env->GetIntArrayRegion(truckArr, 0, 5, t);

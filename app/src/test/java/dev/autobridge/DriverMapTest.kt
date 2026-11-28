@@ -34,4 +34,11 @@ class DriverMapTest {
         assertEquals(listOf(2, 1280, 720, 0, 202, DriverMap.DPI), v.toArray().toList())
         assertEquals(518, v.contentH)
     }
+
+    @Test fun clearAreaStaysOutOfGmsGauges() {
+        val o = DriverMap.offer(2000, 810)
+        assertEquals(DriverMap.config(2000, 810).toArray().toList(), o.take(6))
+        // 30% of 1280 on the left, 8% of 518 on top, 6% right, 4% bottom
+        assertEquals(listOf(384, 41, 76, 20), o.drop(6))
+    }
 }

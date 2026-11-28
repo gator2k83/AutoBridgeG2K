@@ -49,6 +49,21 @@ object DriverMap {
     /** The video Android Auto is asked for: 720p with margins in the display's shape (cropped off-screen like the main picture). */
     fun config(w: Int, h: Int) = Display.sized(RES_720P, 1280, 720, w, h, DPI).copy(dpi = DPI)
 
+    /**
+     * Where GM draws over the map, as parts of the display (left, top, right, bottom): its speed and range block
+     * on the left, the seatbelt/doors icons on the right, N and the outside temperature at the top corners.
+     * Android Auto keeps its car, route, turn card and speed limit inside the rest.
+     * shortcut: measured from one photo of a 2025 Sierra EV; make it adjustable if another truck's gauges differ.
+     */
+    private val GM_COVERS = floatArrayOf(0.30f, 0.08f, 0.06f, 0.04f)
+
+    /** [config] plus the clear area's insets in video pixels of the visible part, for bridge.cpp. */
+    fun offer(w: Int, h: Int): IntArray {
+        val v = config(w, h)
+        val (l, t, r, b) = GM_COVERS.toList()
+        return v.toArray() + intArrayOf((v.contentW * l).toInt(), (v.contentH * t).toInt(), (v.contentW * r).toInt(), (v.contentH * b).toInt())
+    }
+
     /** Every display, logged so a sent log shows what this truck has even when none qualifies. */
     fun screens(context: Context): List<Screen> {
         val probe = Intent(context, DriverScreen::class.java)
