@@ -453,12 +453,12 @@ class TruckBar(context: Context) : FrameLayout(context) {
         /** The truck's button shape, for other screens (SettingsPanel). */
         fun chamfer(fill: Int, stroke: Int, cut: Float): android.graphics.drawable.Drawable = Chamfer(fill, stroke, cut)
         private const val GREEN = 0xFF81C995.toInt()
-        private const val RED = 0xFFF28B82.toInt()
+        private const val RED = LampDrawable.LAMP_ON  // the buttons' lit red, the same red everywhere
         private const val BLUE = 0xFF8AB4F8.toInt()
         private const val AMBER = 0xFFF2BD64.toInt()
         private const val MINT = GREEN  // one green everywhere (was a separate mint that clashed)
-        private const val LOW = 0xFFFF857D.toInt()
-        private const val BRAKE = 0xFFFF857D.toInt()
+        private const val LOW = RED
+        private const val BRAKE = RED
         private const val DIM = 0xFF5F6368.toInt()
         private const val EDGE = 0xFF3C4043.toInt()
     }

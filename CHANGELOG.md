@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.26-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Truck bar: every red (power meter and number, power icon, parking-brake brackets, low battery) is now the same red as the lit buttons, not the old pinkish red.
+
 ## 0.8.25-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Truck bar: no outline around the bar or the gear ring (the truck's black screen frames it). Out of Park the speed shows inside the gear ring in place of the letter (the ring still lights the gear), replacing the separate speed box; no word under the ring.
 - Driver map card: now playing 10 px lower; the battery icon and % 10% smaller.
