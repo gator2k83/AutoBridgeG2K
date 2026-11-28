@@ -72,7 +72,7 @@ object DriverMap {
      * 60% down), as parts of the display (left, top, width, bottom).
      * shortcut: placed from one photo of a 2025 Sierra EV, like [GM_COVERS].
      */
-    private val CARD = floatArrayOf(0.02f, 0.14f, 0.26f, 0.56f)
+    private val CARD = floatArrayOf(0.02f, 0.14f, 0.26f, 0.53f)  // bottom leaves a gap above GM's speed block
 
     /** [config] plus the clear area's insets in video pixels of the visible part, for bridge.cpp. */
     fun offer(w: Int, h: Int): IntArray {
@@ -149,7 +149,7 @@ object DriverMap {
             root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); clipChildren = true; addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
             art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             song = label(Fonts.BOLD, WHITE)
-            artist = label(Fonts.REGULAR, MUTED)
+            artist = label(Fonts.REGULAR, MUTED).apply { maxLines = 1 }
             card = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
                 addView(art)
@@ -189,10 +189,10 @@ object DriverMap {
             card.layoutParams = lp
             card.setPadding(pad, pad, pad, pad)
             card.background = TruckBar.chamfer(0xE6000000.toInt(), OUTLINE, pad.toFloat())  // mostly opaque: the map shows faintly through
-            val side = height - 2 * pad
+            val side = ((height - 2 * pad) * 0.8f).toInt()  // a smaller cover leaves the words more room
             art.layoutParams = LinearLayout.LayoutParams(side, side).apply { marginEnd = pad }
-            song.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.17f)
-            artist.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.13f)
+            song.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.12f)
+            artist.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.10f)
         }
 
         /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). Hidden until there is one. */

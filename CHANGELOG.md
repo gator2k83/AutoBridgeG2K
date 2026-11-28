@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.19-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Driver map: the now-playing card's words fit (smaller text, artist on one line, a slightly smaller cover), and it leaves a gap above GM's speed block.
+
 ## 0.8.18-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Driver map: a now-playing card in the top left of the driver display, above GM's speed limit and speed: cover art, song and artist, dimmed while paused, hidden until something plays.
 
