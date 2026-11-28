@@ -60,25 +60,28 @@ object DriverMap {
     fun config(w: Int, h: Int) = Display.sized(RES_720P, 1280, 720, w, h, DPI).copy(dpi = DPI)
 
     /**
-     * Where GM draws over the map, as parts of the display (left, top, right, bottom): its speed and range block
-     * on the left, the seatbelt/doors icons on the right, N and the outside temperature at the top corners.
-     * Android Auto keeps its car, route, turn card and speed limit inside the rest.
-     * shortcut: measured from one photo of a 2025 Sierra EV; make it adjustable if another truck's gauges differ.
+     * GM's speed and range block fills the bottom of the display's left column, up to this part of its width.
+     * The map starts at its right edge; the column above the block is ours (the now-playing card).
+     * shortcut: measured from photos of a 2025 Sierra EV; make it adjustable if another truck's gauges differ.
      */
-    private val GM_COVERS = floatArrayOf(0.30f, 0.08f, 0.06f, 0.04f)
+    private const val MAP_LEFT = 0.30f
+    /** Where GM's speed block starts, from the top: the card ends a little above it. */
+    private const val CARD_BOTTOM = 0.57f
 
     /**
-     * The now-playing card: in GM's left column, above its speed-limit sign and speed block (which start about
-     * 60% down), as parts of the display (left, top, width, bottom).
-     * shortcut: placed from one photo of a 2025 Sierra EV, like [GM_COVERS].
+     * Where GM still draws over the map, as parts of the whole display (top, right, bottom): the outside temperature
+     * at the top, the seatbelt/doors icons on the right. Android Auto keeps its car, route, turn card and speed limit clear of them.
      */
-    private val CARD = floatArrayOf(0.02f, 0.14f, 0.26f, 0.53f)  // bottom leaves a gap above GM's speed block
+    private val GM_COVERS = floatArrayOf(0.08f, 0.06f, 0.04f)
 
-    /** [config] plus the clear area's insets in video pixels of the visible part, for bridge.cpp. */
+    /** The map's own area: the display right of GM's speed block. */
+    fun mapWidth(w: Int) = (w * (1 - MAP_LEFT)).toInt()
+
+    /** The video for the map's area plus the clear part's insets (left, top, right, bottom) in visible video pixels, for bridge.cpp. */
     fun offer(w: Int, h: Int): IntArray {
-        val v = config(w, h)
-        val (l, t, r, b) = GM_COVERS.toList()
-        return v.toArray() + intArrayOf((v.contentW * l).toInt(), (v.contentH * t).toInt(), (v.contentW * r).toInt(), (v.contentH * b).toInt())
+        val v = config(mapWidth(w), h)
+        val (t, r, b) = GM_COVERS.toList()
+        return v.toArray() + intArrayOf(0, (v.contentH * t).toInt(), (v.contentW * r / (1 - MAP_LEFT)).toInt(), (v.contentH * b).toInt())
     }
 
     /** Every display, logged so a sent log shows what this truck has even when none qualifies. */
@@ -129,6 +132,7 @@ object DriverMap {
     /** Full-screen, untouchable picture on the driver display; the video's margins fall off its edges. */
     class DriverScreen : Activity(), SurfaceHolder.Callback {
         private lateinit var root: FrameLayout
+        private lateinit var mapBox: FrameLayout
         private lateinit var view: SurfaceView
         private lateinit var card: LinearLayout
         private lateinit var art: ImageView
@@ -146,9 +150,12 @@ object DriverMap {
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             screen = WeakReference(this)
             view = SurfaceView(this).apply { holder.addCallback(this@DriverScreen) }
-            root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); clipChildren = true; addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
+            // The map in its own box right of GM's speed block; the box crops the video's margins off its edges.
+            mapBox = FrameLayout(this).apply { clipChildren = true; addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
+            root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(mapBox) }
             art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             song = label(Fonts.BOLD, WHITE)
+            song.maxLines = 3
             artist = label(Fonts.REGULAR, MUTED).apply { maxLines = 1 }
             card = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
@@ -158,7 +165,7 @@ object DriverMap {
                     addView(song); addView(artist)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            root.addView(card)  // above the map: the SurfaceView draws under the window's views
+            root.addView(card)
             setContentView(root)
             root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
             media = MediaController(this, NowPlaying.session(this).sessionToken).also { it.registerCallback(onMedia) }
@@ -168,31 +175,30 @@ object DriverMap {
 
         private fun fit() {
             if (root.width == 0) return
-            val v = config(root.width, root.height)
-            val w = root.width * v.codecW / v.contentW
-            val h = root.height * v.codecH / v.contentH
+            val mw = mapWidth(root.width); val mh = root.height
+            if (mapBox.layoutParams.width != mw) mapBox.layoutParams = FrameLayout.LayoutParams(mw, mh, Gravity.END)
+            val v = config(mw, mh)
+            val w = mw * v.codecW / v.contentW
+            val h = mh * v.codecH / v.contentH
             if (view.layoutParams.width != w || view.layoutParams.height != h) view.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
-            placeCard(root.width, root.height)
+            placeCard(root.width - mw, (root.height * CARD_BOTTOM).toInt())
         }
 
         private fun label(weight: Int, color: Int) = TextView(this).apply {
             typeface = Fonts.of(context, weight); setTextColor(color); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         }
 
-        /** Sized from the display, so it keeps its place on any size of driver display. */
-        private fun placeCard(w: Int, h: Int) {
-            val (l, t, cw, b) = CARD.toList()
-            val width = (w * cw).toInt(); val height = (h * (b - t)).toInt()
-            val pad = height / 10
-            val lp = FrameLayout.LayoutParams(width, height).apply { leftMargin = (w * l).toInt(); topMargin = (h * t).toInt() }
+        /** The whole top of the left column, [width] x [height] from the top-left corner, sized from the display. */
+        private fun placeCard(width: Int, height: Int) {
             if (card.layoutParams?.width == width && card.layoutParams?.height == height) return
-            card.layoutParams = lp
+            val pad = height / 12
+            card.layoutParams = FrameLayout.LayoutParams(width, height)
             card.setPadding(pad, pad, pad, pad)
-            card.background = TruckBar.chamfer(0xE6000000.toInt(), OUTLINE, pad.toFloat())  // mostly opaque: the map shows faintly through
-            val side = ((height - 2 * pad) * 0.8f).toInt()  // a smaller cover leaves the words more room
+            card.background = TruckBar.chamfer(BLACK, OUTLINE, pad.toFloat())
+            val side = ((height - 2 * pad) * 0.5f).toInt()  // the cover beside the words, leaving them most of the width
             art.layoutParams = LinearLayout.LayoutParams(side, side).apply { marginEnd = pad }
-            song.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.12f)
-            artist.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.10f)
+            song.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.085f)
+            artist.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * 0.068f)
         }
 
         /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). Hidden until there is one. */

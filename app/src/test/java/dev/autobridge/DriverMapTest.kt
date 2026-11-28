@@ -35,10 +35,11 @@ class DriverMapTest {
         assertEquals(518, v.contentH)
     }
 
-    @Test fun clearAreaStaysOutOfGmsGauges() {
+    @Test fun mapStartsRightOfGmsSpeedBlock() {
         val o = DriverMap.offer(2000, 810)
-        assertEquals(DriverMap.config(2000, 810).toArray().toList(), o.take(6))
-        // 30% of 1280 on the left, 8% of 518 on top, 6% right, 4% bottom
-        assertEquals(listOf(384, 41, 76, 20), o.drop(6))
+        assertEquals(1400, DriverMap.mapWidth(2000))  // the left 30% is GM's speed block and our card
+        assertEquals(DriverMap.config(1400, 810).toArray().toList(), o.take(6))
+        // nothing of GM's on the map's left now; 8% of 720 on top; the right 6% of the display is 106 of the map's 1244; 4% bottom
+        assertEquals(listOf(0, 57, 106, 28), o.drop(6))
     }
 }
