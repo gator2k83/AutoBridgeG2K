@@ -124,8 +124,6 @@ class TruckBar(context: Context) : FrameLayout(context) {
     private val gearIcon = GearIcon(context)
     private val range = text(big, WHITE, true)
     private val energy = text(small, WHITE)
-    private val mid = text(big, WHITE, true)
-    private val midLabel = text(small * 1.1f, WHITE)
     private val meterLeft = text(small * 1.1f, WHITE)
     private val meterCenter = text(small * 1.1f, WHITE)
     private val meterRight = text(small * 1.1f, WHITE)
@@ -137,7 +135,6 @@ class TruckBar(context: Context) : FrameLayout(context) {
     private val caption = text(small * 1.1f, WHITE)
     private val portIcon = PortIcon(context)
     private val batteryIcon = BatteryIcon(context)
-    private val speedBox = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     private val portBox = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
 
     init {
@@ -146,12 +143,11 @@ class TruckBar(context: Context) : FrameLayout(context) {
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad * 2, pad / 2, pad * 2, pad / 2)
-            background = Chamfer(BLACK, OUTLINE, barH * 0.13f)
+            // No outline: the truck's own black screen edge frames it.
             addView(gearIcon, LinearLayout.LayoutParams(icon, icon))
             gap()
             addView(column(Gravity.START, range, text(small * 1.1f, WHITE).apply { text = "Range" }, energy))
-            // Speed only while driving and the port only while it's open: when hidden, the meter takes their room.
-            addView(speedBox.apply { gap(); addView(column(Gravity.CENTER, mid, midLabel)) })
+            // The port only while it's open: when hidden, the meter takes its room. Speed is inside the gear icon.
             gap()
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -183,9 +179,8 @@ class TruckBar(context: Context) : FrameLayout(context) {
 
     fun show(t: Truck) {
         val b = BarText.of(t, Truck.localeMiles())
-        gearIcon.set(b.gear, b.gearWord, b.brakeOn)
+        gearIcon.set(b.gear, b.gearWord, b.brakeOn, b.mid.takeIf { b.showSpeed && it != "—" })
         range.text = withUnit(b.range, b.rangeUnit); energy.text = b.energy
-        mid.text = withUnit(b.mid, b.midUnit); midLabel.text = b.midLabel
         meterLeft.text = b.meterLeft; meterCenter.text = b.meterCenter; meterRight.text = b.meterRight
         meter.from = b.meterFrom; meter.to = b.meterTo; meter.mark = b.meterMark; meter.gm = b.meterIcons
         meter.fill = if (b.meterTone == BarText.Tone.BAD) RED else GREEN; meter.invalidate()
@@ -205,7 +200,6 @@ class TruckBar(context: Context) : FrameLayout(context) {
         power.setTextColor(tone(b.powerTone)); caption.text = b.caption
         portIcon.set(if (b.charging && b.port == BarText.Port.PLUGGED) PortIcon.CHARGING else b.port.ordinal)
         batteryIcon.set(b.percent.toIntOrNull())
-        speedBox.visibility = if (b.showSpeed) View.VISIBLE else View.GONE
         portBox.visibility = if (b.showPort) View.VISIBLE else View.GONE
     }
 
@@ -329,14 +323,18 @@ class TruckBar(context: Context) : FrameLayout(context) {
     }
 
     /** Big gear letter with a P R N D L ring; red brackets close around it while the parking brake is on. */
+    /**
+     * The gear ring (P R N D L, the gear lit), no border and no word under it. Parked it shows the gear letter;
+     * out of Park, the speed in its middle instead (the ring still says which gear).
+     */
     private class GearIcon(c: Context) : Icon(c) {
-        private var gear = "—"; private var gearWord = ""; private var brake = false
-        fun set(g: String, w: String, b: Boolean) {
-            if (g == gear && w == gearWord && b == brake) return
-            gear = g; gearWord = w; brake = b; contentDescription = "$w${if (b) ", parking brake on" else ""}"; invalidate()
+        private var gear = "—"; private var gearWord = ""; private var brake = false; private var speed: String? = null
+        fun set(g: String, w: String, b: Boolean, v: String?) {
+            if (g == gear && w == gearWord && b == brake && v == speed) return
+            gear = g; gearWord = w; brake = b; speed = v
+            contentDescription = "$w${v?.let { ", $it" } ?: ""}${if (b) ", parking brake on" else ""}"; invalidate()
         }
         override fun draw320(c: Canvas) {
-            tile(c)
             val color = when (gear) { "—" -> MUTED; "R" -> AMBER; else -> BLUE }
             val ring = RectF(30f, 30f, 290f, 290f)
             listOf("P", "R", "N", "D", "L").forEachIndexed { i, g ->
@@ -346,8 +344,9 @@ class TruckBar(context: Context) : FrameLayout(context) {
                 val o = RectF(78f, 83f, 242f, 247f)
                 c.drawArc(o, 140f, 80f, false, line(BRAKE, 9f)); c.drawArc(o, -40f, 80f, false, line(BRAKE, 9f))
             }
-            word(c, gear, 214f, 140f, color, bold = true)
-            word(c, gearWord, 292f, 38f, WHITE)
+            val v = speed
+            if (v == null) word(c, gear, 214f, 140f, color, bold = true)
+            else word(c, v, 204f, if (v.length > 2) 104f else 128f, WHITE, bold = true)  // three digits still fit the ring
         }
     }
 

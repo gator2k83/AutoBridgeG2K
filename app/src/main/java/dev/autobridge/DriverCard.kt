@@ -92,12 +92,12 @@ class DriverCard(c: Context) : LinearLayout(c) {
         setPadding(pad, pad / 2, pad, 0)
         background = GmEdge(width * 0.06f, height / 160f + 1f)
         fun px(v: TextView, f: Float) = v.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * f)
-        px(battery, 0.10f); px(clock, 0.10f)
+        px(battery, 0.09f); px(clock, 0.10f)  // the battery a touch smaller, tucked into the corner
         px(song, 0.12f); px(artist, 0.095f)
-        val iconH = (height * 0.08f).toInt()
+        val iconH = (height * 0.072f).toInt()
         batteryIcon.setBounds(0, 0, (iconH * 1.9f).toInt(), iconH)  // GM's proportions
         battery.setCompoundDrawables(batteryIcon, null, null, null); battery.compoundDrawablePadding = pad / 2
-        gap.layoutParams = LayoutParams(1, (height * 0.11f).toInt())
+        gap.layoutParams = LayoutParams(1, (height * 0.11f).toInt() + 10)  // +10 px: now playing a little lower
         val appSide = (height * 0.12f).toInt()  // the height of the song's letters
         appIcon.layoutParams = LayoutParams(appSide, appSide).apply { marginEnd = pad / 2 }
         val side = (height * 0.36f).toInt()
