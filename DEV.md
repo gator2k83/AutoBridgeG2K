@@ -38,3 +38,16 @@ cd ~/AutoBridge && git apply --3way /tmp/dev.patch
 ```
 
 Skip any hunk that touches a `DEV-ONLY` line.
+
+## Play
+
+App "Dev AutoBridge" (`dev.autobridge.dev.car`), internal testing on its own "Automotive OS only"
+track. Opt in once with the truck's Google account:
+https://play.google.com/apps/internaltest/4699904214651249757
+
+Build (needs JDK 17: `export JAVA_HOME=/opt/homebrew/opt/openjdk@17`):
+
+```bash
+AB_KEYSTORE=~/.openautolink/upload.jks AB_KEYSTORE_PASSWORD="$(security find-generic-password -s openautolink-upload-key -w)" \
+  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=66 -PversionName=0.8.16-dev
+```
