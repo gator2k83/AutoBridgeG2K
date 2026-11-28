@@ -195,7 +195,9 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             if (f) helpCard(c) else words(c, if (ready) "Android Auto is ready" else DOING[state.step] + "…", 972f, 1205f, 50f, WHITE, light, center = true)
             logRows(c, now)
             c.restore()
-            if (isShown && !covered()) postInvalidateDelayed(33)  // the lamps pulse while waiting; nothing runs while hidden or covered
+            // 30 a second while a card rolls, the log slides or the badge turns blue; the slow 1 s lamp pulse needs only 15
+            val moving = t < 1f || (ready && on < 1f) || now - logAt < 280
+            if (isShown && !covered()) postInvalidateDelayed(if (moving) 33 else 66)  // nothing runs while hidden or covered
         }
 
         private fun card(c: Canvas, i: Int, y: Float, f: Boolean, pulse: Float, on: Float) {
