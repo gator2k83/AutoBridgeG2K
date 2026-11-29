@@ -28,7 +28,13 @@ import kotlin.math.sin
 class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> Unit, private val onRetry: () -> Unit) : FrameLayout(c) {
     data class State(val step: Int, val failed: String?)
 
-    private class Entry(val text: String, val at: Float?, val kind: Console.Kind)
+    /** A log row. A line that repeats shows once with "×N"; its drawn text and time are made once, not every frame. */
+    private class Entry(val text: String, at: Float?, val kind: Console.Kind) {
+        var times = 1
+            set(v) { field = v; drawn = null }
+        val atText = at?.let { "+%.2f s".format(it) }
+        var drawn: String? = null
+    }
 
     private var lines = emptyList<String>()
     private val log = ArrayList<Entry>()
@@ -63,10 +69,22 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         lines = next
         // Lines that arrive together (opening the screen) have no timing to show.
         added.forEach { add(it, if (added.size == 1) now else null) }
-        state = parse(next)
-        rollTo(state.step.toFloat())
-        showButtons()
+        update()
     }
+
+    /** The truck has no hotspot details (saved or from the phone): checked when the status or the settings change. */
+    private val prefs = Settings(c)
+    private var noWifi = false
+
+    private fun update() {
+        noWifi = prefs.wifi() == null
+        state = parse(lines).let { if (noWifi && it.failed == null && it.step <= 1) State(1, NO_WIFI) else it }
+        rollTo(state.step.toFloat())
+        showButtons(); scene.invalidate()
+    }
+
+    /** The app came back to the front, or settings closed: the hotspot details may have changed. */
+    fun recheck() = update()
 
     /** A one-off note (from settings): shown in the log only. */
     fun note(text: String) = add(text, null)
@@ -80,6 +98,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
     }
 
     private fun add(text: String, now: Long?) {
+        log.lastOrNull()?.takeIf { it.text == text }?.let { it.times++; scene.invalidate(); return }
         if (now != null && text.startsWith("Waiting for phone over Bluetooth")) base = now
         log += Entry(text, now?.let { if (base == 0L) null else (it - base) / 1000f }, Console.kind(text))
         while (log.size > 8) log.removeAt(0)
@@ -92,11 +111,17 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         rollFrom = roll; rollTo = target; rollAt = System.currentTimeMillis()
     }
 
+    /** True while the settings page covers this screen: nothing is redrawn under it. */
+    var covered = { false }
+
+    /** The settings page closed: start the lamps again. */
+    fun uncovered() = update()
+
     private fun failed() = state.failed != null && !ready
 
     private fun showButtons() {
         val f = failed()
-        retry.visibility = if (f) VISIBLE else GONE
+        retry.visibility = if (f && state.failed != NO_WIFI) VISIBLE else GONE  // Retry can't help until the details are in
         send.visibility = if (f) VISIBLE else GONE
     }
 
@@ -108,7 +133,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         super.onSizeChanged(w, h, ow, oh)
         k = min(w / 2048f, h / 1650f); ox = (w - 2048 * k) / 2; oy = (h - 1650 * k) / 2 - 220 * k
         place(logBtn, 1502, 250, 142, 104); place(gear, 1665, 232, 200, 140)
-        place(retry, 1215, 1304, 230, 112); place(send, 1469, 1304, 230, 112)
+        place(retry, 1175, 1304, 220, 112); place(send, 1419, 1304, 290, 112)  // wide enough for "Send log"
         post { requestLayout() }
     }
 
@@ -146,6 +171,8 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         private val regular = Fonts.of(context, Fonts.REGULAR)
         private val ease = OvershootInterpolator(1.4f)
         private var help: StaticLayout? = null; private var helpFor: String? = null
+        /** One pending redraw at a time: posting from every onDraw could start a second chain and double the rate. */
+        private val tick = Runnable { invalidate() }
 
         override fun onDraw(c: Canvas) {
             val now = System.currentTimeMillis()
@@ -189,7 +216,10 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             if (f) helpCard(c) else words(c, if (ready) "Android Auto is ready" else DOING[state.step] + "…", 972f, 1205f, 50f, WHITE, light, center = true)
             logRows(c, now)
             c.restore()
-            if (isShown) postInvalidateDelayed(33)  // the lamps pulse while waiting; nothing runs while hidden
+            // 30 a second while a card rolls, the log slides or the badge turns blue; the slow 1 s lamp pulse needs only 15
+            val moving = t < 1f || (ready && on < 1f) || now - logAt < 280
+            removeCallbacks(tick)
+            if (isShown && !covered()) postDelayed(tick, if (moving) 33L else 66L)  // nothing runs while hidden or covered
         }
 
         private fun card(c: Canvas, i: Int, y: Float, f: Boolean, pulse: Float, on: Float) {
@@ -202,7 +232,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
                 i == state.step -> mix(LAMP_OFF, 0xFFA8102A.toInt(), pulse)
                 else -> LAMP_OFF
             }
-            if (done) { glow.strokeWidth = 8f; glow.color = 0x88FF2A45.toInt(); c.drawLine(762f, y + 128f, 1182f, y + 128f, glow) }
+            if (done) c.drawBitmap(cardGlow, 742f, y + 100f, null)
             p.style = Paint.Style.FILL; p.color = lamp; c.drawRoundRect(756f, y + 126f, 1188f, y + 131f, 2.5f, 2.5f, p)
             if (i < 4) { words(c, STEPS[i], 972f, y + 84f, 46f, if (bad) 0xFFFF7F8A.toInt() else WHITE, regular, center = true); return }
             // the last card: Android Auto's badge, grey until the picture comes, then blue
@@ -215,14 +245,22 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             words(c, label, x + 100f, y + 84f, 46f, mix(MUTED, WHITE, on), regular)
         }
 
+        /** A done card's soft red glow, blurred once instead of on every frame (blurs are costly). */
+        private val cardGlow by lazy {
+            android.graphics.Bitmap.createBitmap(480, 56, android.graphics.Bitmap.Config.ARGB_8888).also {
+                glow.strokeWidth = 8f; glow.color = 0x88FF2A45.toInt()
+                Canvas(it).drawLine(20f, 28f, 440f, 28f, glow)
+            }
+        }
+
         private fun helpCard(c: Canvas) {
             val why = state.failed ?: return
             chamfer(c, 200f, 1200f, 1545f, 320f, 26f, 0xFFA3222F.toInt())
-            val title = if (why.startsWith("Disconnected")) "Android Auto disconnected" else FAILED[state.step]
+            val title = when { why == NO_WIFI -> "Truck hotspot not set"; why.startsWith("Disconnected") -> "Android Auto disconnected"; else -> FAILED[state.step] }
             words(c, title, 244f, 1284f, 52f, 0xFFFF7F8A.toInt(), regular)
             if (helpFor != why) {
                 text.textSize = 40f; text.typeface = light; text.color = 0xFFD6D8DA.toInt()
-                help = StaticLayout.Builder.obtain(why, 0, why.length, TextPaint(text), 940).setLineSpacing(0f, 1.25f)
+                help = StaticLayout.Builder.obtain(why, 0, why.length, TextPaint(text), 900).setLineSpacing(0f, 1.25f)
                     .setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(4).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
                 helpFor = why
             }
@@ -237,12 +275,14 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
                 val age = shown.size - 1 - idx
                 val base = 1850f - lh * age + slide - 18f
                 val color = if (e.kind == Console.Kind.FAIL) 0xFFFF6B78.toInt() else AGE[min(age, 3)]
-                e.at?.let { words(c, "+%.2f s".format(it), 230f, base, 34f, 0xFF6D7277.toInt(), light, right = true) }
+                e.atText?.let { words(c, it, 230f, base, 34f, 0xFF6D7277.toInt(), light, right = true) }
                 p.style = Paint.Style.FILL
                 p.color = when (e.kind) { Console.Kind.OK -> OK; Console.Kind.WAIT -> WAIT; Console.Kind.FAIL -> FAIL; Console.Kind.INFO -> MUTED }
                 c.drawCircle(259f, base - 11f, 7f, p)
                 text.textSize = 34f; text.typeface = light
-                words(c, android.text.TextUtils.ellipsize(e.text, text, 1580f, android.text.TextUtils.TruncateAt.END).toString(), 288f, base, 34f, color, light)
+                val drawn = e.drawn ?: android.text.TextUtils.ellipsize(if (e.times > 1) "${e.text}  ×${e.times}" else e.text, text, 1580f,
+                    android.text.TextUtils.TruncateAt.END).toString().also { e.drawn = it }
+                words(c, drawn, 288f, base, 34f, color, light)
             }
             c.restore()
         }
@@ -316,6 +356,9 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         private const val AA_BLUE = 0xFF1A73E8.toInt()
 
         /** Lines that aren't about connecting (screenshots, logs, audio): shown in the log, ignored for the steps. */
+        /** No hotspot details on the truck yet: shown as the Wi-Fi step's problem, with what to do. */
+        const val NO_WIFI = "Open AutoBridge Phone on the truck's hotspot and type its password, or tap Settings, then Edit."
+
         private val ASIDE = listOf("Screenshot", "Log saved", "log to the phone", "logs can't be sent", "took the speakers", "Sharper picture")
 
         /** Which step the connection is on, and the line that stopped it (null while it's going fine). */

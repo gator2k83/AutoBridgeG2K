@@ -33,13 +33,27 @@ class SettingsPanel(
     private val s = Settings(context)
     /** Set when a tile changed Android Auto's shape; applied (with a restart if connected) on close. */
     private var shapeChanged = false
-    /** Sizes are taken from the 2012 px wide mockup and scaled to this screen. */
-    private val k = resources.displayMetrics.widthPixels / 2012f
+    /** Sizes are taken from the 2012 px wide mockup and scaled to this screen; on a wide, short screen
+     *  (Silverado EV) the height decides, so the whole page fits. */
+    private val k = TruckDialog.scale(context)
+    /** Silverado EV: GM's Chevrolet look and a layout for its wide, short screen. Sierra: unchanged. */
+    private val silverado = Settings.silverado(context)
 
     private val phone = fact()
     private val version = sysValue(); private val picture = sysValue(); private val sound = sysValue()
     /** Typed once into AutoBridge Phone: proves to each side it's talking to the other, not someone else on the hotspot. */
-    private val pairing = sysValue().apply { typeface = Typeface.MONOSPACE; text = s.pairCode }
+    private val pairing = sysValue().apply {
+        typeface = Typeface.MONOSPACE; text = masked(s.pairCode)
+        contentDescription = "Pairing code, hidden. Press and hold in Park to show it"
+        // The code proves the truck and phone to each other: hidden in photos and screenshots, shown only while held in Park.
+        setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> if (BridgeService.instance?.moving == false) text = s.pairCode else toast("Park the truck to see the pairing code")
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { text = masked(s.pairCode); v.performClick() }
+            }
+            true
+        }
+    }
     private lateinit var eqButton: View
     private lateinit var aaGlyph: GlyphView
     private val hotspot = text(30f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -50,23 +64,30 @@ class SettingsPanel(
     private val sizeDetail = text(26f, MUTED)
     private val batteryPanel = BatteryPanel(context, k)
     private val settingsPage = LinearLayout(context)
-    private val eqPanel: EqPanel = EqPanel(context, k) { eqPanel.close(); this@SettingsPanel.close() }
+    private val truckPicture = ImageView(context).apply { setImageResource(R.drawable.sierra_truck); adjustViewBounds = true }
+    private val truckName = text(76f, light = true).apply { letterSpacing = 0.26f }
+    private val gmDot = View(context)
+    private val gmSize = Gm.text(context, k, 62f, weight = Fonts.MEDIUM).apply { gravity = Gravity.CENTER }
+    private val gmLayout = Gm.text(context, k, 30f, 0x59FFFFFF)
+    private val eqPanel: EqPanel = EqPanel(context, k, silverado) { eqPanel.close(); this@SettingsPanel.close() }
 
     init {
         setBackgroundColor(BLACK)
         isClickable = true  // nothing underneath gets the touches
         visibility = GONE
+        if (silverado) buildGm() else buildSierra()
+        addView(eqPanel, LayoutParams(-1, -1))  // on top of the settings page when open
+        eqPanel.onClosed = { settingsPage.visibility = VISIBLE; refresh() }  // the Equalizer light follows the EQ switch
+    }
+
+    private fun buildSierra() {
         val hero = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(px(40), px(56), px(40), px(40))
             background = TruckBar.chamfer(BLACK, OUTLINE, px(44).toFloat())
             addView(text(26f, MUTED).apply { text = "AUTOBRIDGE"; letterSpacing = 0.25f })
-            addView(ImageView(context).apply { setImageResource(R.drawable.sierra_truck); adjustViewBounds = true },
-                LinearLayout.LayoutParams(px(440), -2).apply { topMargin = px(16) })
-            addView(text(76f, light = true).apply {
-                text = SpannableStringBuilder("SIERRA EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-                letterSpacing = 0.26f
-            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28) })
+            addView(truckPicture, LinearLayout.LayoutParams(px(440), -2).apply { topMargin = px(16) })
+            addView(truckName, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28) })
             addView(text(26f, MUTED).apply { text = "WIRELESS ANDROID AUTO"; letterSpacing = 0.25f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
             addView(LinearLayout(context).apply {
                 eqButton = bigButton(Glyph.EQ, "Equalizer", momentary = false) { openEqPage() }
@@ -145,15 +166,128 @@ class SettingsPanel(
         }
         addView(settingsPage.apply {
             setPadding(px(64), px(70), px(64), px(40))
-            addView(hero, LinearLayout.LayoutParams(px(820), -1))
+            // Scrolls on shorter screens (Silverado EV), so Edit and the pairing code are never cut off.
+            addView(ScrollView(context).apply { isFillViewport = true; addView(hero) }, LinearLayout.LayoutParams(px(820), -1))
             addView(ScrollView(context).apply { isFillViewport = true; addView(right) }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(56) })
         }, LayoutParams(-1, -1))
-        addView(eqPanel, LayoutParams(-1, -1))  // on top of the settings page when open
-        eqPanel.onClosed = { settingsPage.visibility = VISIBLE; refresh() }  // the Equalizer light follows the EQ switch
+    }
+
+    // ---- the Silverado page: setup on the left, everything else as GM launcher items on the right, no battery card ----
+
+    private fun buildGm() {
+        background = Gm.Glass()
+        fun TextView.size(u: Float, color: Int = WHITE) = apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, u * k); setTextColor(color) }
+        fun gap(u: Int) = View(context).also { it.layoutParams = LinearLayout.LayoutParams(1, px(u)) }
+        fun row(vararg items: View) = LinearLayout(context).apply { items.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) } }
+        fun group(title: String, note: TextView?, body: View) = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.BOTTOM
+                addView(Gm.text(context, k, 37f, Gm.DIM).apply { text = title })
+                note?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(30) }) }
+            })
+            addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+        }
+        fun toggleItem(icon: Gm.Icon, title: String, detail: String, get: () -> Boolean, set: (Boolean) -> Unit) =
+            Gm.item(context, k, icon, title, 40f, 92) { set(!get()); shapeChanged = true; refresh() }.apply {
+                tiles += { Lamp.lit(this, get()); contentDescription = "$title. $detail" }
+            }
+        fun iconItem(bit: Int, icon: Gm.Icon, title: String) =
+            Gm.item(context, k, icon, title, 40f, 92) { s.aaHidden = s.aaHidden xor bit; shapeChanged = true; refresh() }.apply {
+                iconLamps += { Lamp.lit(this, s.aaHidden and bit == 0); contentDescription = "Android Auto's $title icon" }
+            }
+
+        val left = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "AUTOBRIDGE"; letterSpacing = 0.2f })
+            addView(Gm.text(context, k, 76f, weight = Fonts.MEDIUM).apply {
+                text = SpannableStringBuilder("SILVERADO EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.LIGHT)), 10, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                letterSpacing = 0.06f; maxLines = 1
+            })
+            addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Wireless Android Auto" })
+            addView(gap(26))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(gmDot, LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(20) })
+                addView(phone.size(52f))
+            })
+            addView(gap(22))
+            addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Truck hotspot" })
+            addView(hotspot.size(48f))
+            addView(hotspotDetail.size(32f, Gm.DIM).apply { typeface = Fonts.of(context) })
+            addView(row(
+                Gm.item(context, k, Gm.Icon.WIFI_CHECK, "Check Wi-Fi", 36f, 72) {
+                    val service = BridgeService.instance ?: return@item toast("AutoBridge isn't running")
+                    toast("Checking the hotspot details with your phone…")
+                    service.testWifi { toast(it); refresh() }
+                },
+                Gm.item(context, k, Gm.Icon.PENCIL, "Edit", 36f, 72) { editWifi() },
+                Gm.item(context, k, Gm.Icon.TRASH, "Forget", 36f, 72) { confirmForget() },
+            ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+            addView(gap(18))
+            addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Pairing code, for AutoBridge Phone · hold to show" })
+            addView(pairing.size(78f).apply { typeface = Fonts.of(context, Fonts.MEDIUM); letterSpacing = 0.14f })
+            addView(gap(18))
+            for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound)) {
+                addView(LinearLayout(context).apply {
+                    addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = key }, LinearLayout.LayoutParams(px(170), -2))
+                    addView(value.size(34f), LinearLayout.LayoutParams(0, -2, 1f))
+                })
+            }
+            addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+            addView(Gm.text(context, k, 30f, 0x55FFFFFF).apply { text = "Built by Vladimyr Merci · facebook.com/share/1CDtk9WNpE"; maxLines = 1 })
+        }
+        val right = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(group("AutoBridge", null, row(
+                Gm.item(context, k, Gm.Icon.AA, "Android Auto", 40f, 92) { close() },
+                Gm.item(context, k, Gm.Icon.EQ, "Equalizer", 40f, 92) { openEqPage() }.also { eqButton = it },
+                Gm.item(context, k, Gm.Icon.MIC, "Voice", 40f, 92) {
+                    VoiceAssistant.picker(context)?.let { runCatching { context.startActivity(it) } } ?: toast("This truck has no assistant setting")
+                },
+                Gm.item(context, k, Gm.Icon.LOG, "Send Log", 40f, 92) { BridgeService.instance?.sendLogs("settings") ?: toast("AutoBridge isn't running yet") },
+                Gm.item(context, k, Gm.Icon.POWER, "Force Close", 40f, 92) { onExit() }.apply {
+                    contentDescription = "Force close AutoBridge and Android Auto until you open it again"
+                },
+            )))
+            addView(gap(30))
+            // No truck bar here: GM's own bar sits at the bottom of the Silverado's screen.
+            addView(group("Screen", Gm.text(context, k, 32f, 0x59FFFFFF).apply { text = "Changes restart Android Auto when you go back to it" }, row(
+                toggleItem(Gm.Icon.STATUS, "Status Bar", "Time, phone and alerts at the top. Off gives Android Auto the space", { s.statusBarShown }) { s.statusBarShown = it },
+                toggleItem(Gm.Icon.HD, "HD Picture", "1440p (H.265), drops to 1080p by itself", { s.hevcEnabled }) { s.hevcEnabled = it },
+                iconItem(Settings.HIDE_CLOCK, Gm.Icon.CLOCK, "Clock"),
+                iconItem(Settings.HIDE_SIGNAL, Gm.Icon.SIGNAL, "Signal"),
+                iconItem(Settings.HIDE_BATTERY, Gm.Icon.BATTERY, "Battery"),
+            )))
+            addView(gap(30))
+            addView(group("Android Auto Size", gmLayout, LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(Gm.item(context, k, Gm.Icon.MINUS, "Smaller", 40f, 92) { setDpi(Display.dpi(context) - DPI_STEP) }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    addView(gmSize)
+                    addView(Gm.text(context, k, 30f, Gm.DIM).apply { text = "Smaller or Bigger changes it"; gravity = Gravity.CENTER })
+                    setOnClickListener { s.aaDpi = 0; shapeChanged = true; refresh() }  // back to Auto
+                    contentDescription = "Android Auto size. Tap for Auto"
+                }, LinearLayout.LayoutParams(0, -2, 1.6f))
+                addView(Gm.item(context, k, Gm.Icon.PLUS, "Bigger", 40f, 92) { setDpi(Display.dpi(context) + DPI_STEP) }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(View(context), LinearLayout.LayoutParams(0, 1, 2.4f))  // the row of five above sets the column widths
+            }))
+        }
+        addView(settingsPage.apply {
+            setPadding(px(70), px(40), px(70), px(30))
+            // A short screen still never cuts anything off: each side scrolls only if it must.
+            addView(ScrollView(context).apply { isFillViewport = true; addView(left) }, LinearLayout.LayoutParams(0, -1, 26f))
+            addView(View(context).apply { setBackgroundColor(Gm.RULE) }, LinearLayout.LayoutParams(px(2), -1).apply { marginStart = px(50); marginEnd = px(50) })
+            addView(ScrollView(context).apply { isFillViewport = true; addView(right) }, LinearLayout.LayoutParams(0, -1, 70f))
+        }, LayoutParams(-1, -1))
     }
 
     /** The settings page under the EQ isn't drawn: its charging sweep would otherwise redraw 25 times a second unseen. */
     private fun openEqPage() { eqPanel.open(); settingsPage.visibility = INVISIBLE }
+
+    /** The page closed (the start screen underneath starts drawing again). */
+    var onClosed = {}
 
     fun open() { shapeAtOpen = shape(); visibility = VISIBLE; refresh(); showTruck(BridgeService.latestTruck) }
 
@@ -181,12 +315,19 @@ class SettingsPanel(
 
     fun close(): Boolean = eqPanel.close() || (visibility == VISIBLE).also {
         visibility = GONE
+        onClosed()
         if (shapeChanged && shape() != shapeAtOpen) onShapeChanged()
         shapeChanged = false
     }
 
     /** Also called when Android Auto starts or stops and after the hotspot details change, while the page is open. */
     fun refresh() {
+        // The Sierra picture and name, or the Silverado's name (no Silverado picture yet). GM's make decides;
+        // a wide screen (only the Silverado EV's) settles it while the car service hasn't answered.
+        val first = if (silverado) "SILVERADO" else "SIERRA"
+        truckName.text = SpannableStringBuilder("$first EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, first.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        truckName.setTextSize(TypedValue.COMPLEX_UNIT_PX, (if (silverado) 56f else 76f) * k)  // the longer name on one line
+        truckPicture.visibility = if (silverado) GONE else VISIBLE
         if (visibility != VISIBLE) return
         tiles.forEach { it() }
         iconLamps.forEach { it() }
@@ -196,7 +337,7 @@ class SettingsPanel(
         sizeDetail.text = (if (s.aaDpi > 0) "$dpi" else "Auto $dpi") +
             (if (w != null && h != null) " · ${Display.layout(w, h, dpi)}" else "")
         hotspot.text = s.ssid.ifEmpty { "Not set" }
-        hotspotDetail.text = if (s.bssid.isEmpty()) "Open AutoBridge Phone, or Edit" else "${s.bssid} · password ${if (s.password.isEmpty()) "missing" else "saved"}"
+        hotspotDetail.text = if (s.bssid.isEmpty()) (if (silverado) "Enter it with Edit, then tap Check Wi-Fi" else "Open AutoBridge Phone, or Edit") else "${s.bssid} · password ${if (s.password.isEmpty()) "missing" else "saved"}"
         voiceDetail.text = if (VoiceAssistant.held(context)) "Google, through the phone" else "Truck assistant"  // the whole status didn't fit
         version.text = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
         val service = BridgeService.instance
@@ -206,6 +347,13 @@ class SettingsPanel(
         val eqWord = "EQ ${if (Equalizer.music.enabled) "on" else "off"}"
         sound.text = if (video != null) "${AudioOut.MUSIC_HZ / 1000} kHz stereo, $eqWord" else eqWord  // no rate with nothing playing
         Lamp.lit(eqButton, Equalizer.music.enabled)  // lit while the EQ is on
+        if (silverado) {
+            gmSize.text = if (s.aaDpi > 0) "$dpi" else "Auto $dpi"
+            gmLayout.text = if (w != null && h != null) Display.layout(w, h, dpi) else ""
+            (gmSize.parent as View).contentDescription = "Android Auto size ${gmSize.text}. Tap for Auto"
+            gmDot.background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(if (BridgeService.phoneName == null) 0xFFF3B340.toInt() else Gm.BLUE) }
+            return
+        }
         aaGlyph.running = video != null  // Android Auto blue while it runs, grey when not
         aaGlyph.invalidate(); (aaGlyph.parent as View).contentDescription = "Android Auto, ${if (video != null) "running" else "not connected"}"
     }
@@ -261,6 +409,9 @@ class SettingsPanel(
     private fun small(label: String, onClick: () -> Unit) = Lamp.button(context, k, label, size = 24f, cut = 14f, onClick = onClick).apply {
         minWidth = px(120); setPadding(px(22), 0, px(22), px(6))
     }
+
+    /** All but the last 4 characters as dots, dashes kept: enough to match it with the phone, not enough to use. */
+    private fun masked(code: String) = code.mapIndexed { i, ch -> if (ch == '-' || i >= code.length - 4) ch else '•' }.joinToString("")
 
     enum class Glyph { EQ, AA, EDIT }
 

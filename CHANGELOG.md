@@ -3,6 +3,13 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.32-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Brought over from AutoBridge 0.8.16-0.8.19 and the 0.8.20 fixes:
+  - Silverado EV: Settings and the Equalizer in GM's Chevrolet look, sized for its wide, short screen; Settings says SILVERADO EV; the truck bar is always off (GM's own bar is at the bottom). The Driver map tile stays on the Sierra page only, since its layout was measured on a Sierra.
+  - Settings' left side scrolls on shorter screens; pop-ups such as the hotspot Edit box fit wide screens.
+  - The pairing code shows as dots (hold, in Park, to show it).
+  - Start screen draws less often (15 a second while only the lamp pulses, nothing under Settings or the Equalizer).
+
 ## 0.8.31-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Screenshots: while the driver map is up, a second picture of the driver display (map and card) is saved on the phone next to the usual one, named ...-driver.png. GM's own gauges aren't in it: GM draws them over AutoBridge, and apps can't capture them.
 

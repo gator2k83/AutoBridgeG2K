@@ -59,11 +59,13 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         panel = StartScreen(this, onSettings = { settingsPanel.open() },
             onLog = { BridgeService.instance?.sendLogs("startup") ?: show("AutoBridge isn't running yet") },
             onRetry = { BridgeService.instance?.retry() ?: show("AutoBridge isn't running yet") })
+        panel.covered = { settingsPanel.visibility == View.VISIBLE }
+        settingsPanel.onClosed = { panel.uncovered() }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(panel, FrameLayout.LayoutParams(-1, -1))
-            dot = SettingsDot(context, resources.displayMetrics.widthPixels / 2012f, onOpen = { settingsPanel.open() }, onHold = { settingsPanel.openEq() })
+            dot = SettingsDot(context, TruckDialog.scale(context), onOpen = { settingsPanel.open() }, onHold = { settingsPanel.openEq() })
             addView(dot)
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
                 if (settled()) Settings(context).apply { viewW = r - l; viewH = b - t }  // used for the next session
@@ -103,7 +105,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         panel.status(BridgeService.status)
         panel.ready(BridgeService.instance?.video != null)
-        if (Settings(this).wifi() == null) show("Waiting for Wi-Fi details: open AutoBridge Phone on the truck hotspot, or set them in Wi-Fi settings.")
+        panel.recheck()  // no hotspot details: the start screen says so on its Wi-Fi step
         panel.visibility = if (BridgeService.instance?.video != null) View.GONE else View.VISIBLE
         if (BridgeService.instance?.video == null) applyBar()
         showDot()
@@ -287,7 +289,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         // Typing isn't allowed while driving; unknown driving state counts as driving.
         if (BridgeService.instance?.moving != false) return show("Park the truck to edit the hotspot details.")
         val s = Settings(this)
-        val k = resources.displayMetrics.widthPixels / 2012f
+        val k = TruckDialog.scale(this)
         fun px(v: Int) = (v * k).roundToInt()
         fun field(value: String) = EditText(this).apply {
             setText(value); setTextSize(TypedValue.COMPLEX_UNIT_PX, 58 * k); setTextColor(WHITE)
