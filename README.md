@@ -4,6 +4,9 @@ Wireless Android Auto for cars that run **Android Automotive OS** (Google built-
 daily-driven on a **2025 GMC Sierra EV**. Cars like this dropped Android Auto; AutoBridge brings it
 back as an ordinary app, with no changes to the car and no root.
 
+**Chevrolet Silverado EV:** supported. It connects and works for day-to-day use, with its own
+settings page and equalizer in GM's Chevrolet look; still being polished.
+
 Two small apps work together:
 
 | App | Runs on | Where to get it |
@@ -31,7 +34,7 @@ Android Auto talks to the relay on its own phone and the truck connects out to t
 
 ## Requirements
 
-- A car with Android Automotive OS and Google Play (tested: GMC Sierra EV, Android 14).
+- A car with Android Automotive OS and Google Play (tested: GMC Sierra EV and Chevrolet Silverado EV, Android 14).
 - An Android phone with Android Auto (tested: Galaxy Z Fold8).
 - The car's **Wi-Fi hotspot turned on**. It doesn't need a data plan: the phone uses its own data.
 
@@ -139,7 +142,7 @@ Signed release builds read the key from environment variables, so no secret live
 
 ```bash
 AB_KEYSTORE=/path/upload.jks AB_KEYSTORE_PASSWORD=... \
-  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=70 -PversionName=0.8.20
+  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=71 -PversionName=0.8.21
 ```
 
 Tests: `./gradlew :app:testDebugUnitTest :phone:testDebugUnitTest`.
