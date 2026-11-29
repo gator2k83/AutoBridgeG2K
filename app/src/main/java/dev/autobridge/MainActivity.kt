@@ -59,6 +59,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         panel = StartScreen(this, onSettings = { settingsPanel.open() },
             onLog = { BridgeService.instance?.sendLogs("startup") ?: show("AutoBridge isn't running yet") },
             onRetry = { BridgeService.instance?.retry() ?: show("AutoBridge isn't running yet") })
+        panel.covered = { settingsPanel.visibility == View.VISIBLE }
+        settingsPanel.onClosed = { panel.uncovered() }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))

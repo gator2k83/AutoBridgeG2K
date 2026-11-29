@@ -268,6 +268,9 @@ class SettingsPanel(
     /** The settings page under the EQ isn't drawn: its charging sweep would otherwise redraw 25 times a second unseen. */
     private fun openEqPage() { eqPanel.open(); settingsPage.visibility = INVISIBLE }
 
+    /** The page closed (the start screen underneath starts drawing again). */
+    var onClosed = {}
+
     fun open() { shapeAtOpen = shape(); visibility = VISIBLE; refresh(); showTruck(BridgeService.latestTruck) }
 
     /** Straight to the equalizer (press and hold on the floating gear); its gear and Android Auto buttons work as usual. */
@@ -294,6 +297,7 @@ class SettingsPanel(
 
     fun close(): Boolean = eqPanel.close() || (visibility == VISIBLE).also {
         visibility = GONE
+        onClosed()
         if (shapeChanged && shape() != shapeAtOpen) onShapeChanged()
         shapeChanged = false
     }
