@@ -125,7 +125,6 @@ object DriverMap {
         Log.i(TAG, "driver map: GM turn arrows ${if (on) "on" else "off"}")
     }
 
-    /** Full-screen, untouchable picture on the driver display; the video's margins fall off its edges. */
     /** Full-screen, untouchable driver display: the map right of GM's speed block, our card ([DriverCard]) above it. */
     class DriverScreen : Activity(), SurfaceHolder.Callback {
         private lateinit var root: FrameLayout

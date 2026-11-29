@@ -551,10 +551,12 @@ class BridgeService : Service() {
     /** The phone app's screenshot button: AutoBridge's screen as the driver sees it, saved next to the logs. */
     private fun sendScreenshot() {
         val ip = phoneIp ?: return
-        val grab = capture ?: return say("Screenshot: AutoBridge isn't on the truck's screen")
+        val grab = capture
         main.post {
-            grab { png ->
-                if (png == null) return@grab say("Screenshot failed")
+            // Not on the main screen: still take the driver display below.
+            if (grab == null) say("Screenshot: AutoBridge isn't on the truck's screen")
+            grab?.invoke { png ->
+                if (png == null) return@invoke say("Screenshot failed")
                 thread(name = "ab-shot") {
                     val name = Logs.name("screen").removeSuffix(".txt") + ".png"
                     try { Logs.send(ip, carIp(), name, png, sealCode()); say("Screenshot saved on the phone: $name") }

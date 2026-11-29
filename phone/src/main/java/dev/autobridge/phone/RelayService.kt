@@ -1,5 +1,7 @@
 package dev.autobridge.phone
 
+import dev.autobridge.Pairing
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -88,7 +90,7 @@ class RelayService : Service() {
         // Must be IPv4 127.0.0.1: the address the car hands Android Auto. getLoopbackAddress() is ::1 on Android.
         listen("Android Auto", "Android Auto on this phone is ready", InetSocketAddress(InetAddress.getByName("127.0.0.1"), AA_PORT)) { offer(aa = it) }
         listen("car", "", InetSocketAddress(CAR_PORT)) { s -> thread { pair(s) } }
-        // Logs and the log-request line only from the truck we're relaying for, one upload at a time.
+        // Logs and the log-request line only from the truck we're relaying for; each upload on its own thread.
         listen("car log", "The truck is sending a file", InetSocketAddress(LOG_PORT)) { s -> if (fromCar(s)) thread { saveLog(s) } }
         listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> thread { sendSetup(s) } }
         listen("car log line", "The truck is ready to send logs", InetSocketAddress(LOG_REQUEST_PORT)) { s -> if (fromCar(s)) { carLine?.let { runCatching { it.close() } }; carLine = s } }

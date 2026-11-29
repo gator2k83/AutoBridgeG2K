@@ -1,4 +1,4 @@
-package dev.autobridge.phone
+package dev.autobridge
 
 import java.io.DataInputStream
 import java.io.IOException
@@ -17,7 +17,7 @@ import javax.crypto.spec.SecretKeySpec
  * the code; once the truck has paired by code it never accepts the password again. Each proof covers the sender's
  * own address, so a device in the middle can't pass the other side's proof along.
  * The same code also signs the phone's Wi-Fi details (port 5303) and encrypts logs and screenshots (port 5301).
- * The same file is in app/src/main/java/dev/autobridge/Pairing.kt: keep the two identical.
+ * Built into both apps from shared/ (see each build.gradle.kts), so the truck and the phone always agree.
  */
 object Pairing {
     private val BY_PASSWORD = "AB1".toByteArray()
