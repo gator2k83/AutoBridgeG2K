@@ -137,7 +137,7 @@ object Lamp {
  */
 object TruckDialog {
     fun show(c: Context, title: String, message: String, body: View? = null, ok: String, width: Int = 1560, onOk: () -> Boolean): Dialog {
-        val k = c.resources.displayMetrics.widthPixels / 2012f
+        val k = scale(c)
         fun px(v: Int) = (v * k).roundToInt()
         val d = Dialog(c)
         val panel = LinearLayout(c).apply {
@@ -153,7 +153,7 @@ object TruckDialog {
                 addView(Lamp.button(c, k, ok, 36f, bold = true) { if (onOk()) d.dismiss() }, LinearLayout.LayoutParams(-2, px(120)))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(52) })
         }
-        d.setContentView(panel)
+        d.setContentView(android.widget.ScrollView(c).apply { addView(panel) })  // never cut off on a short screen
         d.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))
             setLayout(px(width).coerceAtMost(c.resources.displayMetrics.widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -162,6 +162,9 @@ object TruckDialog {
         d.show()
         return d
     }
+
+    /** Sizes come from the 2012 px wide mockup; on a wide, short screen (Silverado EV) the height decides, so things fit. */
+    fun scale(c: Context) = c.resources.displayMetrics.let { minOf(it.widthPixels / 2012f, it.heightPixels / 1700f) }
 
     fun text(c: Context, k: Float, size: Float, color: Int = WHITE) = TextView(c).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, size * k); setTextColor(color)

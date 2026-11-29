@@ -35,7 +35,7 @@ class SettingsPanel(
     private var shapeChanged = false
     /** Sizes are taken from the 2012 px wide mockup and scaled to this screen; on a wide, short screen
      *  (Silverado EV) the height decides, so the whole page fits. */
-    private val k = minOf(resources.displayMetrics.widthPixels / 2012f, resources.displayMetrics.heightPixels / 1700f)
+    private val k = TruckDialog.scale(context)
 
     private val phone = fact()
     private val version = sysValue(); private val picture = sysValue(); private val sound = sysValue()
@@ -51,6 +51,8 @@ class SettingsPanel(
     private val sizeDetail = text(26f, MUTED)
     private val batteryPanel = BatteryPanel(context, k)
     private val settingsPage = LinearLayout(context)
+    private val truckPicture = ImageView(context).apply { setImageResource(R.drawable.sierra_truck); adjustViewBounds = true }
+    private val truckName = text(76f, light = true).apply { letterSpacing = 0.26f }
     private val eqPanel: EqPanel = EqPanel(context, k) { eqPanel.close(); this@SettingsPanel.close() }
 
     init {
@@ -62,12 +64,8 @@ class SettingsPanel(
             setPadding(px(40), px(56), px(40), px(40))
             background = TruckBar.chamfer(BLACK, OUTLINE, px(44).toFloat())
             addView(text(26f, MUTED).apply { text = "AUTOBRIDGE"; letterSpacing = 0.25f })
-            addView(ImageView(context).apply { setImageResource(R.drawable.sierra_truck); adjustViewBounds = true },
-                LinearLayout.LayoutParams(px(440), -2).apply { topMargin = px(16) })
-            addView(text(76f, light = true).apply {
-                text = SpannableStringBuilder("SIERRA EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-                letterSpacing = 0.26f
-            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28) })
+            addView(truckPicture, LinearLayout.LayoutParams(px(440), -2).apply { topMargin = px(16) })
+            addView(truckName, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28) })
             addView(text(26f, MUTED).apply { text = "WIRELESS ANDROID AUTO"; letterSpacing = 0.25f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
             addView(LinearLayout(context).apply {
                 eqButton = bigButton(Glyph.EQ, "Equalizer", momentary = false) { openEqPage() }
@@ -182,6 +180,14 @@ class SettingsPanel(
 
     /** Also called when Android Auto starts or stops and after the hotspot details change, while the page is open. */
     fun refresh() {
+        // The Sierra picture and name, or the Silverado's name (no Silverado picture yet). GM's make decides;
+        // a wide screen (only the Silverado EV's) settles it while the car service hasn't answered.
+        val make = BridgeService.instance?.carInfo?.get(0) ?: ""
+        val silverado = make.contains("chev", ignoreCase = true) || (!make.contains("gmc", ignoreCase = true) && Settings.wide(context))
+        val first = if (silverado) "SILVERADO" else "SIERRA"
+        truckName.text = SpannableStringBuilder("$first EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, first.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        truckName.setTextSize(TypedValue.COMPLEX_UNIT_PX, (if (silverado) 56f else 76f) * k)  // the longer name on one line
+        truckPicture.visibility = if (silverado) GONE else VISIBLE
         if (visibility != VISIBLE) return
         tiles.forEach { it() }
         iconLamps.forEach { it() }

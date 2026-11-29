@@ -626,7 +626,8 @@ class BridgeService : Service() {
     }
 
     /** The truck's make, model and year for Android Auto ("" for any it won't share: AutoBridge's own then). */
-    @Volatile private var carInfo = arrayOf("", "", "")
+    @Volatile var carInfo = arrayOf("", "", "")
+        private set
 
     private fun readCarInfo(props: CarPropertyManager): Array<String> {
         fun read(id: Int) = runCatching { props.getProperty<Any>(id, 0).value?.toString()?.trim() ?: "" }.getOrDefault("")
@@ -712,13 +713,15 @@ class BridgeService : Service() {
 /** Wi-Fi details the phone is given (the car's own hotspot). */
 class Settings(private val context: Context) {
     companion object {
+        /** Only the Silverado EV's screen is this wide; the Sierra EV's is nearly square. */
+        fun wide(c: Context) = c.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
         // Android Auto's session_configuration bits (ServiceDiscoveryResponse field 13)
         const val HIDE_CLOCK = 1
         const val HIDE_SIGNAL = 2
         const val HIDE_BATTERY = 4
     }
     private val p = context.getSharedPreferences("autobridge", Context.MODE_PRIVATE)
-    private val wide = context.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
+    private val wide = wide(context)
     var ssid: String get() = p.getString("ssid", "")!!; set(v) = p.edit().putString("ssid", v.trim()).apply()
     var password: String get() = p.getString("password", "")!!; set(v) = p.edit().putString("password", v).apply()
     var bssid: String get() = p.getString("bssid", "")!!; set(v) = p.edit().putString("bssid", v.trim()).apply()

@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.18 (November 28, 2026, truck app only)
+- Silverado EV: Settings says SILVERADO EV (the Sierra picture is hidden until there's a Silverado one). Sierra trucks still show the Sierra and its name.
+- The hotspot Edit box and other pop-ups fit a wide, short screen, so the BSSID field and Save are no longer cut off.
+
 ## 0.8.17 (November 28, 2026, truck app only)
 - Wide screens (Silverado EV): the truck bar starts off, since GM's own bar already sits at the bottom, so Android Auto gets the whole area above it. You can still turn it on in Settings.
 - Settings shrinks to fit a wide, short screen, so the whole page shows.

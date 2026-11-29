@@ -63,7 +63,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(panel, FrameLayout.LayoutParams(-1, -1))
-            dot = SettingsDot(context, resources.displayMetrics.widthPixels / 2012f, onOpen = { settingsPanel.open() }, onHold = { settingsPanel.openEq() })
+            dot = SettingsDot(context, TruckDialog.scale(context), onOpen = { settingsPanel.open() }, onHold = { settingsPanel.openEq() })
             addView(dot)
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
                 if (settled()) Settings(context).apply { viewW = r - l; viewH = b - t }  // used for the next session
@@ -287,7 +287,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         // Typing isn't allowed while driving; unknown driving state counts as driving.
         if (BridgeService.instance?.moving != false) return show("Park the truck to edit the hotspot details.")
         val s = Settings(this)
-        val k = resources.displayMetrics.widthPixels / 2012f
+        val k = TruckDialog.scale(this)
         fun px(v: Int) = (v * k).roundToInt()
         fun field(value: String) = EditText(this).apply {
             setText(value); setTextSize(TypedValue.COMPLEX_UNIT_PX, 58 * k); setTextColor(WHITE)
