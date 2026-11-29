@@ -327,7 +327,9 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 for (n in 0 until SEGMENTS) {
                     seg.set(x(i) - half, bottom - (n + 1) * segH + 4 * k, x(i) + half, bottom - n * segH - 4 * k)
                     if (n >= lit) { p.color = LED_OFF; c.drawRoundRect(seg, 3 * k, 3 * k, p); continue }
-                    val led = when { n < SEGMENTS * 0.6f -> LED_GREEN; n < SEGMENTS * 0.85f -> LED_YELLOW; else -> LED_RED }
+                    // Sierra: 10 green, 5 yellow, 3 red (the owner's split); the Silverado keeps 11, 5, 2.
+                    val reds = if (gm) 2 else 3
+                    val led = when { n >= SEGMENTS - reds -> LED_RED; n >= SEGMENTS - reds - 5 -> LED_YELLOW; else -> LED_GREEN }
                     val a = if (dim) 0x33 else 0x66  // the owner's level: softer than full; EQ off dims them further
                     halo.set(seg.left - 5 * k, seg.top - 5 * k, seg.right + 5 * k, seg.bottom + 5 * k)
                     p.color = (led and 0xFFFFFF) or ((a / 5) shl 24); c.drawRoundRect(halo, 8 * k, 8 * k, p)  // soft glow

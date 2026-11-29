@@ -33,6 +33,8 @@
 #include <aap_protobuf/service/navigationstatus/message/NavigationCurrentPosition.pb.h>
 #include <aap_protobuf/service/navigationstatus/message/NavigationNextTurnEvent.pb.h>
 #include <aap_protobuf/service/navigationstatus/message/NavigationNextTurnDistanceEvent.pb.h>
+#include <aap_protobuf/service/phonestatus/PhoneStatusMessageId.pb.h>
+#include <aap_protobuf/service/phonestatus/message/PhoneStatus.pb.h>
 #include <aap_protobuf/service/control/message/AuthResponse.pb.h>
 #include <aap_protobuf/service/control/message/ServiceDiscoveryResponse.pb.h>
 #include <aap_protobuf/service/inputsource/message/InputReport.pb.h>
@@ -79,7 +81,7 @@ class Session;
 struct Listener {
     jobject obj = nullptr;
     jmethodID onVideo, onDriverVideo, onAudio, onAudioState, onMic, onVideoFocus, onEnded;
-    jmethodID onNowPlaying, onPlayback, onNavStatus, onNavStep, onNavLegacyTurn, onNavDistance;
+    jmethodID onNowPlaying, onPlayback, onNavStatus, onNavStep, onNavLegacyTurn, onNavDistance, onCall;
     JNIEnv *env = nullptr;
 
     void bind(JNIEnv *e, jobject l) {
@@ -98,6 +100,7 @@ struct Listener {
         onNavStep = e->GetMethodID(c, "onNavStep", "(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
         onNavLegacyTurn = e->GetMethodID(c, "onNavLegacyTurn", "(IIILjava/lang/String;)V");
         onNavDistance = e->GetMethodID(c, "onNavDistance", "(IIIIIIIILjava/lang/String;)V");
+        onCall = e->GetMethodID(c, "onCall", "(IILjava/lang/String;Ljava/lang/String;[B)V");
     }
     // A Kotlin exception left pending poisons later JNI calls and kills the app when the thread detaches: log and drop it.
     template <typename... A> void call(jmethodID m, A... a) {
@@ -136,6 +139,16 @@ struct Listener {
         jstring a = str(road, !road.empty());
         call(onNavDistance, m, e3, unit, sec, destM, destE3, destUnit, destSec, a);
         drop({a});
+    }
+    void callStatus(int state, int sec, const std::string &name, const std::string &number, const std::string &photo) {
+        jstring a = str(name, !name.empty()), b = str(number, !number.empty());
+        jbyteArray d = nullptr;
+        if (!photo.empty()) {
+            d = env->NewByteArray((jsize) photo.size());
+            env->SetByteArrayRegion(d, 0, (jsize) photo.size(), reinterpret_cast<const jbyte *>(photo.data()));
+        }
+        call(onCall, state, sec, a, b, d);
+        drop({a, b, d});
     }
     jbyteArray bytes(const DataConstBuffer &b) {
         jbyteArray a = env->NewByteArray((jsize) b.size);
@@ -710,6 +723,62 @@ struct Navigation : Base, std::enable_shared_from_this<Navigation> {
     }
 };
 
+// ---- Phone calls: who you're talking to, for the driver display's card (DriverCard) ----
+// Our own channel, like Navigation: aasdk's PhoneStatusService hands on only the channel opening, not the calls.
+namespace phone = aap_protobuf::service::phonestatus;
+struct PhoneChannel : aasdk::channel::Channel {
+    PhoneChannel(boost::asio::io_service::strand &st, aasdk::messenger::IMessenger::Pointer m)
+        : Channel(st, std::move(m), ChannelId::PHONE_STATUS) {}
+};
+
+struct Phone : Base, std::enable_shared_from_this<Phone> {
+    std::shared_ptr<PhoneChannel> ch;
+    Phone(Session &s) : Base(s, "phone"), ch(std::make_shared<PhoneChannel>(s.strand, s.messenger)) {}
+
+    void fill(ctl::ServiceDiscoveryResponse &r) {
+        auto *svc = r.add_channels();
+        svc->set_id((int) ch->getId());
+        svc->mutable_phone_status_service();
+    }
+    void receive() {
+        auto p = aasdk::messenger::ReceivePromise::defer(s.strand);
+        auto self = shared_from_this();
+        p->then([self](aasdk::messenger::Message::Pointer m) { self->handle(*m); self->receive(); },
+                [self](const Error &e) { self->fail(e); });
+        s.messenger->enqueueReceive(ch->getId(), std::move(p));
+    }
+    void handle(aasdk::messenger::Message &m) {
+        aasdk::messenger::MessageId id(m.getPayload());
+        DataConstBuffer b(m.getPayload(), id.getSizeOf());
+        switch (id.getId()) {
+            case ctl::ControlMessageType::MESSAGE_CHANNEL_OPEN_REQUEST: {
+                ctl::ChannelOpenResponse r;
+                r.set_status(aap_protobuf::shared::STATUS_SUCCESS);
+                auto msg = std::make_shared<aasdk::messenger::Message>(ch->getId(), aasdk::messenger::EncryptionType::ENCRYPTED,
+                                                                         aasdk::messenger::MessageType::CONTROL);
+                msg->insertPayload(aasdk::messenger::MessageId(ctl::ControlMessageType::MESSAGE_CHANNEL_OPEN_RESPONSE).getData());
+                msg->insertPayload(r);
+                ch->send(std::move(msg), promise());
+                break;
+            }
+            case phone::PHONE_STATUS: {
+                phone::message::PhoneStatus st;
+                if (!st.ParseFromArray(b.cdata, b.size)) break;
+                // The first call that isn't over; none: state 3 (inactive), the card goes back to music.
+                for (auto &c : st.calls()) {
+                    if (c.phone_state() == phone::message::PhoneStatus::INACTIVE) continue;
+                    s.listener.callStatus(c.phone_state(), (int) c.call_duration_seconds(), c.caller_id(), c.caller_number(), c.caller_thumbnail());
+                    return;
+                }
+                s.listener.callStatus(phone::message::PhoneStatus::INACTIVE, 0, "", "", "");
+                break;
+            }
+            default:
+                LOG("phone: message %d ignored", id.getId());
+        }
+    }
+};
+
 // ---- Sensors: driving status (required by Android Auto) and night mode ----
 struct Sensors : Base, aasdk::channel::sensorsource::ISensorSourceServiceEventHandler, std::enable_shared_from_this<Sensors> {
     std::shared_ptr<aasdk::channel::sensorsource::SensorSourceService> ch;
@@ -857,6 +926,7 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
     auto sens = std::make_shared<Sensors>(*s);
     auto playing = std::make_shared<NowPlaying>(*s);
     auto navigation = std::make_shared<Navigation>(*s);
+    auto calls = std::make_shared<Phone>(*s);
     auto control = std::make_shared<Control>(*s);
 
     std::shared_ptr<DriverVideo> driver;
@@ -878,9 +948,10 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
         sens->fill(r);
         playing->fill(r);
         navigation->fill(r);
+        calls->fill(r);
         if (driver) { driver->fill(r); driverKeys->fill(r); }
     };
-    s->keep = {video, mic, in, sens, playing, navigation, control};
+    s->keep = {video, mic, in, sens, playing, navigation, calls, control};
     for (auto &a : audios) s->keep.push_back(a);
     if (driver) { s->keep.push_back(driver); s->keep.push_back(driverKeys); }
 
@@ -892,6 +963,7 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
         sens->ch->receive(sens);
         playing->ch->receive(playing);
         navigation->receive();
+        calls->receive();
         if (driver) { driver->ch->receive(driver); driverKeys->receive(); }
         control->start();
     });

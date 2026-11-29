@@ -50,12 +50,8 @@ class BridgeService : Service() {
         var capture: ((done: (ByteArray?) -> Unit) -> Unit)? = null
         /** Latest truck values, for the bar under Android Auto. */
         @Volatile var latestTruck = Truck()
-        /** The odometer when this trip began (the first reading, or a phone connecting after 10+ minutes away). */
-        @Volatile var tripStartKm: Float? = null
-        /** This trip's metres added up from the speed: the trip when the truck doesn't share its odometer. Null until a speed arrives. */
-        @Volatile var tripSpeedM: Float? = null
         private var lastSpeedNs = 0L
-        private const val NEW_TRIP_MS = 10 * 60_000L
+        private var lastRateNs = 0L
         /** Name of the phone that last connected over Bluetooth (settings page). */
         @Volatile var phoneName: String? = null
         const val EXTRA_BOOT = "boot"
@@ -80,7 +76,6 @@ class BridgeService : Service() {
     private val mic = Mic { pcm, n -> synchronized(micLock) { handle.takeIf { it != 0L }?.let { Native.mic(it, pcm, n) } } }
     @Volatile private var handle = 0L
     private var sessionId = 0
-    private var lastSessionEnd = 0L
     /** Video layout of the current session (null when no phone is connected). */
     var video: VideoConfig? = null
         private set
@@ -121,6 +116,7 @@ class BridgeService : Service() {
         super.onCreate()
         instance = this
         Logs.startCapture(this)
+        Trip.load(this)
         Settings(this).let { s -> Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled }
         audio = AudioOut(getSystemService(AudioManager::class.java)) { say("The car took the speakers (another audio source started)") }
         // At boot only connectedDevice is allowed; the screen upgrades to media + mic when it opens.
@@ -446,8 +442,6 @@ class BridgeService : Service() {
 
     private fun startSession(fd: Int) {
         if (!running) { ParcelFileDescriptor.adoptFd(fd).close(); return }  // this copy was stopped meanwhile
-        // A phone connecting after 10+ minutes without one is a new trip; a quick reconnect mid-drive isn't.
-        if (lastSessionEnd != 0L && System.currentTimeMillis() - lastSessionEnd > NEW_TRIP_MS) { tripStartKm = truck.odometerKm; tripSpeedM = 0f }
         endSession()
         val plan = Display.config(this)
         val v = plan.main
@@ -488,12 +482,12 @@ class BridgeService : Service() {
         stopGps()
         main.removeCallbacks(watchdog)
         val h = handle
-        if (h != 0L) lastSessionEnd = System.currentTimeMillis()
         synchronized(micLock) { handle = 0 }
         if (h != 0L) Native.stop(h)
         audio.release()
         NowPlaying.disconnected()
         ClusterNav.phoneGone()
+        Call.ended()
         decoder?.release()
         decoder = null
         DriverMap.onSurface = null
@@ -660,6 +654,8 @@ class BridgeService : Service() {
         override fun onNavLegacyTurn(event: Int, side: Int, exit: Int, road: String?) = ClusterNav.legacyTurn(event, side, exit, road)
         override fun onNavDistance(meters: Int, e3: Int, unit: Int, sec: Int, destMeters: Int, destE3: Int, destUnit: Int, destSec: Int, currentRoad: String?) =
             ClusterNav.distance(meters, e3, unit, sec, destMeters, destE3, destUnit, destSec, currentRoad)
+        override fun onCall(state: Int, durationSec: Int, name: String?, number: String?, photo: ByteArray?) =
+            Call.status(state, durationSec, name, number, photo)
     }
 
     // ---- car state ----
@@ -697,15 +693,24 @@ class BridgeService : Service() {
                     VehiclePropertyIds.PERF_VEHICLE_SPEED -> (x as? Float)?.let(Math::abs).also { ms ->
                         // Distance from speed x time since the last reading (gaps over 5 s, e.g. asleep, count as nothing).
                         val dt = (v.timestamp - lastSpeedNs) / 1e9f
-                        if (ms != null) tripSpeedM = (tripSpeedM ?: 0f) + if (lastSpeedNs != 0L && dt in 0f..5f) (truck.speedMs ?: ms) * dt else 0f
+                        val prev = truck.speedMs
+                        if (ms != null && prev != null && lastSpeedNs != 0L && dt in 0f..5f) Trip.update { it.copy(speedM = it.speedM + prev * dt) }
                         lastSpeedNs = v.timestamp
                     }.let { truck.copy(speedMs = it) }
-                    VehiclePropertyIds.GEAR_SELECTION -> truck.copy(gear = x as? Int)
+                    VehiclePropertyIds.GEAR_SELECTION -> (x as? Int).also { g ->
+                        if (g != null) Trip.update(save = true) { Trip.gear(it, g == 0x4, System.currentTimeMillis(), truck.odometerKm) }
+                    }.let { truck.copy(gear = it) }
                     VehiclePropertyIds.PARKING_BRAKE_ON -> truck.copy(parkingBrake = x as? Boolean)
                     VehiclePropertyIds.EV_BATTERY_LEVEL -> truck.copy(batteryWh = x as? Float)
                     VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY -> truck.copy(capacityWh = x as? Float)
                     VehiclePropertyIds.RANGE_REMAINING -> truck.copy(rangeM = x as? Float)
-                    VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> truck.copy(rateMw = x as? Float)
+                    VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> (x as? Float).also { mw ->
+                        // This trip's energy: power x time since the last reading, out of the battery while not charging (regen counts back).
+                        val dt = (v.timestamp - lastRateNs) / 1e9f
+                        val prev = truck.rateMw
+                        if (mw != null && prev != null && lastRateNs != 0L && dt in 0f..5f && !truck.charging) Trip.update { it.copy(wh = it.wh + prev / 1000f * dt / 3600f) }
+                        lastRateNs = v.timestamp
+                    }.let { truck.copy(rateMw = it) }
                     VehiclePropertyIds.EV_CHARGE_STATE -> truck.copy(chargeState = x as? Int)
                     VehiclePropertyIds.EV_CHARGE_TIME_REMAINING -> truck.copy(chargeSec = x as? Int)
                     VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT -> truck.copy(chargeLimit = x as? Float)
@@ -713,7 +718,10 @@ class BridgeService : Service() {
                     VehiclePropertyIds.EV_CHARGE_PORT_OPEN -> truck.copy(portOpen = x as? Boolean)
                     VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED -> truck.copy(portConnected = x as? Boolean)
                     VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE -> truck.copy(regen = x as? Int)
-                    VehiclePropertyIds.PERF_ODOMETER -> (x as? Float).let { km -> if (tripStartKm == null) tripStartKm = km; truck.copy(odometerKm = km) }
+                    VehiclePropertyIds.PERF_ODOMETER -> (x as? Float).let { km ->
+                        if (km != null && Trip.now.startKm == null) Trip.update(save = true) { it.copy(startKm = km) }
+                        truck.copy(odometerKm = km)
+                    }
                     else -> truck
                 }
                 if (v.propertyId in AA_PROPS) pushSensors()

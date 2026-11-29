@@ -237,8 +237,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
 
     /**
      * Charging: a track with a fill between [from] and [to] (0..1) and a white marker at [mark].
-     * Driving ([gm]): GM's meter, a thin line with end ticks, the zero tick, and a double bar at the power now
-     * ([mark]), the stretch from zero to it coloured.
+     * Driving ([gm]): a row of bars lit from zero to the power now ([from]..[to]).
      */
     private class Meter(c: Context) : View(c) {
         var from = 0f; var to = 0f; var mark = -1f; var fill = GREEN; var gm = false
@@ -254,23 +253,18 @@ class TruckBar(context: Context) : FrameLayout(context) {
             c.restore()
         }
 
-        /** GM's: the line low down, its end ticks, zero tick and the double-bar marker all standing up from it. */
+        /** Driving: a row of short bars lit from zero (a quarter in) to the power now: red to the right for power, green to the left for regen. */
         private fun drawGm(c: Canvas) {
-            val h = height.toFloat(); val w = width.toFloat()
-            val thin = (h / 14).coerceAtLeast(2f)
-            val base = h * 0.78f  // the line
-            p.strokeCap = Paint.Cap.BUTT; p.style = Paint.Style.STROKE
-            p.color = 0xFF9AA0A6.toInt(); p.strokeWidth = thin
-            c.drawLine(0f, base, w, base, p)
-            c.drawLine(thin / 2, base, thin / 2, base - h * 0.38f, p); c.drawLine(w - thin / 2, base, w - thin / 2, base - h * 0.38f, p)
-            val zero = BarText.METER_ZERO * w
-            c.drawLine(zero, base, zero, base - h * 0.22f, p)
-            if (to > from) { p.color = fill; p.strokeWidth = thin * 2.5f; c.drawLine(from * w, base, to * w, base, p) }
-            // GM's marker: two short bars side by side at the power now, standing on the line
-            val x = mark * w; val gap = thin * 1.6f
-            p.color = if (to > from) fill else WHITE; p.strokeWidth = thin * 1.3f
-            c.drawLine(x - gap, base, x - gap, base - h * 0.55f, p); c.drawLine(x + gap, base, x + gap, base - h * 0.55f, p)
+            val h = height.toFloat(); val step = width.toFloat() / BARS; val bar = step * 0.55f
+            p.style = Paint.Style.FILL
+            for (i in 0 until BARS) {
+                val mid = (i + 0.5f) / BARS
+                p.color = if (to > from && mid in from..to) fill else 0xFF2A2D31.toInt()
+                c.drawRect(i * step + (step - bar) / 2, h * 0.3f, i * step + (step + bar) / 2, h * 0.8f, p)
+            }
         }
+
+        companion object { const val BARS = 40 }  // 10 on the regen side, 30 on the power side
     }
 
     /**

@@ -81,8 +81,20 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val titleRow = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(appIcon); addView(song, LayoutParams(0, -2, 1f)) }
     private val words = LinearLayout(c).apply { orientation = VERTICAL; addView(titleRow); addView(artist); addView(progress) }
     private val mediaRow = LinearLayout(c).apply { gravity = Gravity.TOP; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
+    // While nothing has played yet: the next 5 days' weather in the same place.
+    private val dayNames = List(5) { label(Fonts.MEDIUM, MUTED).apply { gravity = Gravity.CENTER } }
+    private val dayIcons = List(5) { label(Fonts.REGULAR, WHITE).apply { gravity = Gravity.CENTER } }
+    private val dayTemps = List(5) { label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.CENTER } }
+    private val forecast = LinearLayout(c).apply {
+        for (i in 0 until 5) addView(LinearLayout(c).apply {
+            orientation = VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(dayNames[i]); addView(dayIcons[i]); addView(dayTemps[i])
+        }, LayoutParams(0, -2, 1f))
+        visibility = GONE
+    }
     private val gap = View(c)  // keeps the song clear below GM's N, drawn over this column's top
     private val trip = label(Fonts.MEDIUM, WHITE)
+    private val efficiency = label(Fonts.MEDIUM, WHITE)  // this trip's kWh/mi, on its own line above the trip
     private val arrive = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
     private val topRow = LinearLayout(c)
     private val media = MediaController(c, NowPlaying.session(c).sessionToken)
@@ -96,8 +108,10 @@ class DriverCard(c: Context) : LinearLayout(c) {
         addView(topRow.apply { gravity = Gravity.CENTER_VERTICAL; addView(battery, LayoutParams(0, -2, 1f)); addView(clock, LayoutParams(0, -2, 1f)) })
         addView(gap)
         addView(mediaRow)
+        addView(forecast)
         addView(View(c), LayoutParams(1, 0, 1f))  // spare height
-        // Along the bottom, just above GM's speed block: this trip's miles, and on a route the battery left on arriving.
+        // Along the bottom, just above GM's speed block: this trip's kWh/mi, then its miles and, on a route, the battery left on arriving.
+        addView(efficiency)
         addView(LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(trip, LayoutParams(0, -2, 1f)); addView(arrive, LayoutParams(0, -2, 1f)) })
     }
 
@@ -114,7 +128,8 @@ class DriverCard(c: Context) : LinearLayout(c) {
         setBackgroundColor(BLACK)  // flat black, top to bottom
         fun px(v: TextView, f: Float) = v.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * f)
         px(battery, 0.09f); px(clock, 0.10f)  // the battery a touch smaller, tucked into the corner
-        px(song, 0.12f); px(artist, 0.095f); px(trip, 0.085f); px(arrive, 0.085f)
+        dayNames.forEach { px(it, 0.07f) }; dayIcons.forEach { px(it, 0.12f) }; dayTemps.forEach { px(it, 0.07f) }
+        px(song, 0.12f); px(artist, 0.095f); px(trip, 0.085f); px(arrive, 0.085f); px(efficiency, 0.085f)
         val iconH = (height * 0.072f).toInt()
         batteryIcon.setBounds(0, 0, (iconH * 1.9f).toInt(), iconH)  // GM's proportions
         battery.setCompoundDrawables(batteryIcon, null, null, null); battery.compoundDrawablePadding = pad / 2
@@ -137,12 +152,19 @@ class DriverCard(c: Context) : LinearLayout(c) {
         clock.text = now.format(DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm a", Locale.US))
         battery.text = t.batteryPercent?.let { "$it%" } ?: ""
         battery.visibility = if (t.batteryPercent == null) INVISIBLE else VISIBLE
-        if (t.charging) showCharging(t, now) else showSong()
+        val call = Call.now
+        val showing = when {
+            call != null -> { showCall(call); true }
+            t.charging -> { showCharging(t, now); true }
+            else -> showSong()
+        }
+        if (!showing) showWeather(t.miles ?: Truck.localeMiles())
+        forecast.visibility = if (showing) GONE else VISIBLE
         val miles = t.miles ?: Truck.localeMiles()
-        val start = BridgeService.tripStartKm; val odo = t.odometerKm
         // The odometer when the truck shares it, else the distance added up from the speed.
-        val meters = if (start != null && odo != null) (odo - start) * 1000 else BridgeService.tripSpeedM
-        trip.text = meters?.let { CardText.trip(it, miles) } ?: ""
+        val tr = Trip.now; val meters = tr.meters(t.odometerKm)
+        trip.text = CardText.trip(meters, miles)
+        efficiency.text = Trip.efficiency(tr.wh, meters, miles) ?: ""
         val r = ClusterNav.route
         val left = if (r.active) CardText.arriveBattery(t.batteryPercent, t.rangeM, r.destMeters) else null
         arrive.text = left?.let { "Arrive $it%" } ?: ""
@@ -159,16 +181,39 @@ class DriverCard(c: Context) : LinearLayout(c) {
         art.visibility = GONE
         song.text = top; artist.text = bottom
         progress.set(t.batteryPercent?.div(100f) ?: 0f, t.chargeLimit?.div(100f), wavy = false, moving = false)
+        progress.visibility = VISIBLE
         mediaRow.visibility = VISIBLE; mediaRow.alpha = 1f
         showApp(null)
     }
 
-    /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). */
-    private fun showSong() {
+    /** On a call, in place of the music: the caller's photo (when the phone sends one), name, and how long or "Incoming call". */
+    private fun showCall(call: Call.Now) {
+        art.setImageBitmap(call.photo); art.visibility = if (call.photo == null) GONE else VISIBLE
+        song.text = call.name
+        artist.text = Call.line(call.state, (SystemClock.elapsedRealtime() - call.since) / 1000)
+        progress.visibility = INVISIBLE
+        mediaRow.visibility = VISIBLE; mediaRow.alpha = 1f
+        showApp(null)
+    }
+
+    /** Nothing played yet: 5 days of weather, fetched now and then (Weather). Blank until the first forecast arrives. */
+    private fun showWeather(fahrenheit: Boolean) {
+        mediaRow.visibility = GONE
+        Weather.refresh(context, fahrenheit)
+        val days = Weather.days
+        for (i in 0 until 5) {
+            val d = days.getOrNull(i)
+            dayNames[i].text = d?.name ?: ""; dayIcons[i].text = d?.icon ?: ""
+            dayTemps[i].text = d?.let { "${it.high}° ${it.low}°" } ?: ""
+        }
+    }
+
+    /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). False: nothing has played yet. */
+    private fun showSong(): Boolean {
         val m = media.metadata
         val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
         // "Android Auto" is the placeholder title set on connecting, before the phone says what's playing.
-        if (m == null || title.isNullOrBlank() || title == "Android Auto") { mediaRow.visibility = INVISIBLE; showApp(null); return }
+        if (m == null || title.isNullOrBlank() || title == "Android Auto") { showApp(null); return false }
         song.text = title
         artist.text = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
         val cover = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
@@ -181,6 +226,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         mediaRow.visibility = VISIBLE
         mediaRow.alpha = if (state?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused: dimmed
         showApp(NowPlaying.source)
+        return true
     }
 
     /**
