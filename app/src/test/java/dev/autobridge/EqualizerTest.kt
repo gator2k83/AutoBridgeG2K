@@ -119,4 +119,35 @@ class EqualizerTest {
     @Test fun presetsStayGentle() {
         assertTrue(Equalizer.PRESETS.all { (_, g) -> g.size == 10 && g.all { it <= 6f } })
     }
+
+    /** Like [rms] for channel [ch] (0 left, 1 right). */
+    private fun rmsOf(pcm: ByteArray, ch: Int): Double {
+        var sum = 0.0; var n = 0
+        for (i in 4800 * 4 + ch * 2 until pcm.size step 4) {
+            val v = ((pcm[i].toInt() and 0xff) or (pcm[i + 1].toInt() shl 8)).toDouble(); sum += v * v; n++
+        }
+        return sqrt(sum / n)
+    }
+
+    private fun through(eq: Equalizer, f: Double) = sine(f, 4000.0).let { pcm -> val before = rms(pcm); eq.process(pcm); db(rms(pcm), before) }
+
+    @Test fun crossoverCutsTheBassBelowItAndLeavesTheRest() {
+        val eq = Equalizer().apply { cutHz = 80 }
+        assertTrue(through(eq, 30.0) < -20)  // an octave and a half below: mostly gone
+        assertEquals(-6.0, through(Equalizer().apply { cutHz = 80 }, 80.0), 0.5)  // -6 dB right at the point (Linkwitz-Riley)
+        assertEquals(0.0, through(Equalizer().apply { cutHz = 80 }, 1000.0), 0.2)
+        assertEquals(0.0, through(Equalizer(), 30.0), 0.2)  // off by default
+    }
+
+    @Test fun monoBassPutsOneSidesBassOnBoth() {
+        val left = { f: Double -> ByteArray(48_000 * 4).also { out -> val s = sine(f, 4000.0); for (n in 0 until 48_000) { out[n * 4] = s[n * 4]; out[n * 4 + 1] = s[n * 4 + 1] } } }
+        val bass = left(50.0); Equalizer().apply { monoBass = true }.process(bass)
+        assertEquals(0.0, db(rmsOf(bass, 1), rmsOf(bass, 0)), 1.0)  // the bass now plays on the right too, as loud
+        val treble = left(2000.0); Equalizer().apply { monoBass = true }.process(treble)
+        assertTrue(db(rmsOf(treble, 1), rmsOf(treble, 0)) < -40)  // above 150 Hz it stays on its own side
+    }
+
+    @Test fun monoBassLeavesSongsWithEvenBassUnchanged() {
+        for (f in listOf(40.0, 150.0, 1000.0)) assertEquals(0.0, through(Equalizer().apply { monoBass = true }, f), 0.3)  // no dip at the split
+    }
 }

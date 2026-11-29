@@ -3,6 +3,13 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.40-dev (November 29, 2026, Dev AutoBridge only, truck app only)
+- Equalizer (Sierra): a Crossover button next to Mono bass, left of the gear. Each tap cuts the bass below 40, 50, 60, 80, 100 or 120 Hz, then off; its red lamp is on while it cuts, the number is in the middle and a small white light on top shows which step. Off shows the crossover sign. A dashed red line marks the point on the bands.
+- Equalizer (Sierra): Mono bass makes the bass below 150 Hz the same on left and right; above that stays stereo. Turning either on also turns the EQ on.
+- Equalizer (Sierra): the colours button now matches: the colour's name in the middle and four small white lights on top.
+- Equalizer (Sierra): peak lines fall in about 3 s after the music stops (they hung for ~20 s), fall at the same speed at any frame rate, start fresh when the page opens, and the colours button does nothing while driving.
+- White text and icons are dimmer (they glowed on the truck's screen). Silverado unchanged.
+
 ## 0.8.39-dev (November 29, 2026, Dev AutoBridge only, truck app only)
 - Equalizer (Sierra): each column has a thin peak line that jumps to its loudest point, holds 1.5 s, then drifts down. A new button next to EQ on picks the lights' colours: Classic (green, yellow, red), Rainbow (each band its own colour, bass red to treble violet), Red or Ice; it's remembered. Silverado unchanged.
 

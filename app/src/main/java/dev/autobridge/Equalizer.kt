@@ -17,8 +17,23 @@ class Equalizer(private val rate: Int = 48_000) {
     @Volatile var gains: FloatArray = FloatArray(BANDS.size)
         set(v) { field = v.copyOf(); dirty = true }
     @Volatile var enabled = true
+    /** Crossover (Sierra): everything below this many Hz is cut, 24 dB an octave; 0 is off. */
+    @Volatile var cutHz = 0
+        set(v) { field = v; dirty = true }
+    /** Mono bass (Sierra): below [MONO_HZ] left and right play the same bass; above it stays stereo. */
+    @Volatile var monoBass = false
+        set(v) { field = v; dirty = true }
 
     @Volatile private var dirty = true
+    // The audio thread's copies of the crossover settings, taken in rebuild(). Linkwitz-Riley: two Butterworth stages each.
+    private var cut = 0
+    private var mono = false
+    private var cutCoef = DoubleArray(5)
+    private val cutState = Array(2) { Array(2) { DoubleArray(4) } }  // per channel, per stage
+    private val monoLp = pass(MONO_HZ, low = true)
+    private val monoHp = pass(MONO_HZ, low = false)
+    private val monoLowState = Array(2) { DoubleArray(4) }  // the mixed bass, per stage
+    private val monoHighState = Array(2) { Array(2) { DoubleArray(4) } }
     private var active = IntArray(0)  // bands not at 0 dB; kept here so the audio thread allocates nothing
     private var coef = Array(BANDS.size) { DoubleArray(5) }  // b0 b1 b2 a1 a2, normalised
     private val state = Array(2) { Array(BANDS.size) { DoubleArray(4) } }  // per channel: x1 x2 y1 y2
@@ -112,26 +127,54 @@ class Equalizer(private val rate: Int = 48_000) {
 
     private fun equalize(pcm: ByteArray) {
         if (dirty) rebuild()
-        if (active.isEmpty()) return
+        if (active.isEmpty() && cut == 0 && !mono) return
         var i = 0
-        var ch = 0
-        while (i + 1 < pcm.size) {
-            var x = ((pcm[i].toInt() and 0xff) or (pcm[i + 1].toInt() shl 8)).toDouble() * preamp
-            val st = state[ch]
-            for (b in active) {
-                val c = coef[b]; val s = st[b]
-                val y = c[0] * x + c[1] * s[0] + c[2] * s[1] - c[3] * s[2] - c[4] * s[3]
-                s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y
-                x = y
+        while (i + 3 < pcm.size) {  // a frame at a time: mono bass needs both sides together
+            var l = bands(((pcm[i].toInt() and 0xff) or (pcm[i + 1].toInt() shl 8)) * preamp, 0)
+            var r = bands(((pcm[i + 2].toInt() and 0xff) or (pcm[i + 3].toInt() shl 8)) * preamp, 1)
+            if (cut > 0) {
+                l = step(cutCoef, cutState[0][1], step(cutCoef, cutState[0][0], l))
+                r = step(cutCoef, cutState[1][1], step(cutCoef, cutState[1][0], r))
             }
-            val out = softClip(x)
-            pcm[i] = out.toByte(); pcm[i + 1] = (out shr 8).toByte()
-            i += 2; ch = ch xor 1
+            if (mono) {  // the low half of a Linkwitz-Riley split adds back to the high half with no dip
+                val low = step(monoLp, monoLowState[1], step(monoLp, monoLowState[0], (l + r) / 2))
+                l = step(monoHp, monoHighState[0][1], step(monoHp, monoHighState[0][0], l)) + low
+                r = step(monoHp, monoHighState[1][1], step(monoHp, monoHighState[1][0], r)) + low
+            }
+            val a = softClip(l); val b = softClip(r)
+            pcm[i] = a.toByte(); pcm[i + 1] = (a shr 8).toByte(); pcm[i + 2] = b.toByte(); pcm[i + 3] = (b shr 8).toByte()
+            i += 4
         }
+    }
+
+    private fun bands(x0: Double, ch: Int): Double {
+        var x = x0; val st = state[ch]
+        for (b in active) x = step(coef[b], st[b], x)
+        return x
+    }
+
+    private fun step(c: DoubleArray, s: DoubleArray, x: Double): Double {
+        val y = c[0] * x + c[1] * s[0] + c[2] * s[1] - c[3] * s[2] - c[4] * s[3]
+        s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y
+        return y
+    }
+
+    /** RBJ Butterworth low- or high-pass (Q 0.707); two in a row make a 24 dB/octave Linkwitz-Riley filter. */
+    private fun pass(f: Double, low: Boolean): DoubleArray {
+        val w = 2 * PI * f / rate; val cw = cos(w)
+        val alpha = sin(w) / (2 * 0.7071067811865476)
+        val a0 = 1 + alpha
+        val b0 = (if (low) 1 - cw else 1 + cw) / 2
+        return doubleArrayOf(b0 / a0, (if (low) 2 * b0 else -2 * b0) / a0, b0 / a0, -2 * cw / a0, (1 - alpha) / a0)
     }
 
     private fun rebuild() {
         dirty = false
+        // Crossover changes start from clean filter memory: an old one would click.
+        if (cutHz != cut) { cutState.forEach { ch -> ch.forEach { it.fill(0.0) } }; if (cutHz > 0) cutCoef = pass(cutHz.toDouble(), low = false) }
+        cut = cutHz
+        if (monoBass && !mono) { monoLowState.forEach { it.fill(0.0) }; monoHighState.forEach { ch -> ch.forEach { it.fill(0.0) } } }
+        mono = monoBass
         val g = gains
         coef = Array(BANDS.size) { if (it == AIR) highShelf(BANDS[it], g[it].toDouble()) else peaking(BANDS[it], g[it].toDouble(), Q) }
         val was = active
@@ -181,6 +224,10 @@ class Equalizer(private val rate: Int = 48_000) {
         val LABELS = listOf("32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "Air")
         const val MAX_DB = 12f
         private const val Q = 1.41  // one octave wide, so neighbouring bands blend smoothly
+        /** The crossover's steps on the EQ page (Sierra); 0 is off. */
+        val CUTS = intArrayOf(0, 40, 50, 60, 80, 100, 120)
+        /** Mono bass works below this: above every crossover step, so it always has bass left to work on. */
+        const val MONO_HZ = 150.0
         private const val AIR = 9
 
         /** Soft limit above -1 dBFS: unchanged below it, then eased into full scale instead of clipped flat. */

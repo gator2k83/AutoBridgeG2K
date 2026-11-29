@@ -176,7 +176,7 @@ class SettingsPanel(
 
     private fun buildGm() {
         background = Gm.Glass()
-        fun TextView.size(u: Float, color: Int = WHITE) = apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, u * k); setTextColor(color) }
+        fun TextView.size(u: Float, color: Int = Gm.WHITE) = apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, u * k); setTextColor(color) }
         fun gap(u: Int) = View(context).also { it.layoutParams = LinearLayout.LayoutParams(1, px(u)) }
         fun row(vararg items: View) = LinearLayout(context).apply { items.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) } }
         fun group(title: String, note: TextView?, body: View) = LinearLayout(context).apply {

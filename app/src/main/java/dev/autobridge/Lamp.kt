@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
 
 /** The truck's colours, shared by every AutoBridge screen. */
 internal const val BLACK = 0xFF000000.toInt()
-internal const val WHITE = 0xFFF1F3F4.toInt()
+internal const val WHITE = 0xFFD2D5D8.toInt()  // owner: full white (F1F3F4) glowed and spilled over on the truck's screen
 internal const val LIGHT = 0xFFBDC1C6.toInt()
 internal const val MUTED = 0xFF9AA0A6.toInt()
 internal const val OUTLINE = 0xFF8E939B.toInt()  // the truck's button outline grey
