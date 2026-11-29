@@ -196,6 +196,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         private var mark: Float? = null
         private var wavy = false
         private var moving = false
+        private val tick = Runnable { invalidate() }
 
         fun set(f: Float, limit: Float?, wavy: Boolean, moving: Boolean) {
             if (f == fill && limit == mark && wavy == this.wavy && moving == this.moving) return
@@ -235,7 +236,8 @@ class DriverCard(c: Context) : LinearLayout(c) {
             }
             // The thumb: a short upright line where the song is.
             c.drawLine(x, mid - height * 0.45f, x, mid + height * 0.45f, p)
-            if (moving && amp > 0f) postInvalidateOnAnimation()
+            // 30 a second is smooth for a 2 s wave (it ran at the screen's full rate the whole time music played); one pending redraw.
+            if (moving && amp > 0f) { removeCallbacks(tick); postDelayed(tick, 33) }
         }
     }
 }
