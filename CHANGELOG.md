@@ -3,6 +3,11 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.21 (not released yet, truck app only)
+- Driver map card: on a phone call, the caller's name (and photo when the phone sends one) and how long you've been talking take the music's place; "Incoming call" while it rings.
+- Driver map card: before anything has played, the next 5 days' weather (from Open-Meteo, using the truck's location rounded to about 10 km).
+- Driver map card: this trip's efficiency in mi/kWh, like GM's Current Trip.
+
 ## 0.8.20 (November 28, 2026, truck app only)
 - New **Driver map** tile in Settings, Display (Sierra page, off by default): Android Auto's map on the driver display, to the right of GM's speed block, with Android Auto's car, route and turn card kept clear of GM's gauges. It replaces GM's turn arrows there. After turning it on, restart the truck's screen once while parked (hold End Call about 30 s). It keeps working when you switch GM's driver display pages.
 - Driver map card, top left above GM's speed block, in GM's font: the time and battery %, now playing (the app's icon, song on one line, a rolling progress squiggle) or, while charging, the power and time to the limit; on a route, this trip's miles and the battery % you'll arrive with.

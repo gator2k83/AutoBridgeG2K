@@ -487,6 +487,7 @@ class BridgeService : Service() {
         audio.release()
         NowPlaying.disconnected()
         ClusterNav.phoneGone()
+        Call.ended()
         decoder?.release()
         decoder = null
         DriverMap.onSurface = null
@@ -664,6 +665,8 @@ class BridgeService : Service() {
         override fun onNavLegacyTurn(event: Int, side: Int, exit: Int, road: String?) = ClusterNav.legacyTurn(event, side, exit, road)
         override fun onNavDistance(meters: Int, e3: Int, unit: Int, sec: Int, destMeters: Int, destE3: Int, destUnit: Int, destSec: Int, currentRoad: String?) =
             ClusterNav.distance(meters, e3, unit, sec, destMeters, destE3, destUnit, destSec, currentRoad)
+        override fun onCall(state: Int, durationSec: Int, name: String?, number: String?, photo: ByteArray?) =
+            Call.status(state, durationSec, name, number, photo)
     }
 
     // ---- car state ----

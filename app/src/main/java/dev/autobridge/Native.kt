@@ -19,6 +19,7 @@ object Native {
         fun onNavStep(type: Int, exit: Int, road: String?, cue: String?, destination: String?)
         fun onNavLegacyTurn(event: Int, side: Int, exit: Int, road: String?)
         fun onNavDistance(meters: Int, e3: Int, unit: Int, sec: Int, destMeters: Int, destE3: Int, destUnit: Int, destSec: Int, currentRoad: String?)
+        fun onCall(state: Int, durationSec: Int, name: String?, number: String?, photo: ByteArray?)  // state: Call.IN_CALL…; 3 = no call
     }
 
     /** Takes ownership of [fd], a connected TCP socket. cfg = [VideoPlan.toArray].

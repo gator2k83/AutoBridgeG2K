@@ -29,3 +29,19 @@ class TripTest {
         assertEquals(4000f, Trip.State(startKm = 100f, speedM = 9f).meters(104f))
     }
 }
+
+class CallAndWeatherTest {
+    @Test fun callLine() {
+        assertEquals("Incoming call", Call.line(Call.INCOMING, 0))
+        assertEquals("On hold", Call.line(Call.ON_HOLD, 90))
+        assertEquals("4:07", Call.line(Call.IN_CALL, 247))
+        assertEquals("1:02:30", Call.line(Call.IN_CALL, 3750))
+    }
+
+    @Test fun weatherIcons() {
+        assertEquals("☀️", Weather.icon(0))
+        assertEquals("🌧️", Weather.icon(63))
+        assertEquals("❄️", Weather.icon(73))
+        assertEquals("⛈️", Weather.icon(95))
+    }
+}
