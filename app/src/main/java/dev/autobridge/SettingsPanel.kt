@@ -33,8 +33,9 @@ class SettingsPanel(
     private val s = Settings(context)
     /** Set when a tile changed Android Auto's shape; applied (with a restart if connected) on close. */
     private var shapeChanged = false
-    /** Sizes are taken from the 2012 px wide mockup and scaled to this screen. */
-    private val k = resources.displayMetrics.widthPixels / 2012f
+    /** Sizes are taken from the 2012 px wide mockup and scaled to this screen; on a wide, short screen
+     *  (Silverado EV) the height decides, so the whole page fits. */
+    private val k = minOf(resources.displayMetrics.widthPixels / 2012f, resources.displayMetrics.heightPixels / 1700f)
 
     private val phone = fact()
     private val version = sysValue(); private val picture = sysValue(); private val sound = sysValue()

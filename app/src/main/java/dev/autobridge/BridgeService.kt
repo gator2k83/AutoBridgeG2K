@@ -718,6 +718,7 @@ class Settings(private val context: Context) {
         const val HIDE_BATTERY = 4
     }
     private val p = context.getSharedPreferences("autobridge", Context.MODE_PRIVATE)
+    private val wide = context.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
     var ssid: String get() = p.getString("ssid", "")!!; set(v) = p.edit().putString("ssid", v.trim()).apply()
     var password: String get() = p.getString("password", "")!!; set(v) = p.edit().putString("password", v).apply()
     var bssid: String get() = p.getString("bssid", "")!!; set(v) = p.edit().putString("bssid", v.trim()).apply()
@@ -741,7 +742,8 @@ class Settings(private val context: Context) {
 
     /** The truck bar under Android Auto (settings page). */
     // commit(), not apply(): changing these restarts the process right after (SettingsPanel), which would lose a pending write.
-    var barEnabled: Boolean get() = p.getBoolean("bar", true); set(v) { p.edit().putBoolean("bar", v).commit() }
+    // Off by default on a wide screen (Silverado EV): GM's own bar already takes the bottom there.
+    var barEnabled: Boolean get() = p.getBoolean("bar", !wide); set(v) { p.edit().putBoolean("bar", v).commit() }
     /** The truck's own status bar at the top (settings page); off gives Android Auto that space too. */
     var statusBarShown: Boolean get() = p.getBoolean("statusBar", true); set(v) { p.edit().putBoolean("statusBar", v).commit() }
     /** Offer the sharper H.265 1440p picture (settings page); off forces the proven 1080p. */
