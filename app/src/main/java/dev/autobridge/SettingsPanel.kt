@@ -134,12 +134,10 @@ class SettingsPanel(
                 toggle("Truck bar", "Battery, range, speed and power under Android Auto", { s.barEnabled }) { s.barEnabled = it },
                 toggle("Status bar", "Time, phone and alerts at the top. Off gives Android Auto the space", { s.statusBarShown }) { s.statusBarShown = it },
                 toggle("HD picture", "1440p (H.265), drops to 1080p by itself", { s.hevcEnabled }) { s.hevcEnabled = it },
-                toggle("Driver map", "Android Auto's map on the driver display, instead of GM's turn arrows", { s.driverMap }) {
+                toggle("Driver map", "Android Auto's map on GM's map page of the driver display", { s.driverMap }) {
                     s.driverMap = it
-                    DriverMap.setTurnArrows(context, !it)
-                    // GM picks which app owns the driver display when the screen starts up.
-                    toast(if (it) "Driver map on. Once, while parked: hold End Call about 30 s to restart the truck's screen."
-                          else "Driver map off. GM's turn arrows come back after the truck's screen restarts.")
+                    // GM sets up its map page for AutoBridge when the screen starts up.
+                    toast("Driver map ${if (it) "on" else "off"}. Once, while parked: hold End Call about 30 s to restart the truck's screen.")
                 }))
             // Android Auto's density, kept separately for each truck bar / status bar combination.
             addView(row(text(40f).apply { text = "Android Auto size" }, sizeDetail,

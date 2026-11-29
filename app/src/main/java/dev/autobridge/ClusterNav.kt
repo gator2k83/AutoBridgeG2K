@@ -82,7 +82,6 @@ object ClusterNav {
     private fun bootstrap(a: Activity, why: String) {
         val now = System.currentTimeMillis()
         if (sink != null || a.isFinishing || now - triedAt < 60_000) return
-        if (Settings(a).driverMap) return  // the driver display shows Android Auto's map instead (DriverMap)
         triedAt = now
         if (runCatching { a.packageManager.getPackageInfo(TEMPLATES_HOST, 0) }.isFailure) {
             Log.w(TAG, "cluster: no Templates Host on this car, so no turn-by-turn in the cluster"); return

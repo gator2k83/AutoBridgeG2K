@@ -117,6 +117,9 @@ class BridgeService : Service() {
         instance = this
         Logs.startCapture(this)
         Trip.load(this)
+        // The driver map now draws into GM's map page through ClusterNavService, which earlier versions switched off.
+        if (packageManager.getComponentEnabledSetting(android.content.ComponentName(this, ClusterNavService::class.java)) ==
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) DriverMap.setTurnArrows(this, true)
         Settings(this).let { s -> Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled }
         audio = AudioOut(getSystemService(AudioManager::class.java)) { say("The car took the speakers (another audio source started)") }
         // At boot only connectedDevice is allowed; the screen upgrades to media + mic when it opens.
@@ -452,14 +455,14 @@ class BridgeService : Service() {
             main.post { handle.takeIf { it != 0L }?.let { h -> Native.videoFocus(h, true) } }
         }.also { d -> surface?.let { d.attach(it) } }
         val driver = if (prefs.driverMap) DriverMap.find(this) else null
-        val driverCfg = driver?.let { DriverMap.offer(it.w, it.h) }
+        // GM's map page surface when the Templates Host has given it (it keeps the map through GM's page switches), else the display's size.
+        val driverCfg = driver?.let { DriverMap.clusterSize?.let { s -> DriverMap.offerCluster(s, DriverMap.clusterStable) } ?: DriverMap.offer(it.w, it.h) }
         if (driver != null) {
             driverDecoder = VideoDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720, keepWhileHidden = true) {
                 main.post { handle.takeIf { it != 0L }?.let { h -> Native.driverFocus(h) } }
             }
             DriverMap.onSurface = ::driverSurfaceChanged
-            driverSurfaceChanged()  // the screen may still be up from the last session
-            DriverMap.open(this, driver)
+            driverSurfaceChanged()  // GM's map page surface may already be there
         }
         audio.holdFocus()
         NowPlaying.connected(this)

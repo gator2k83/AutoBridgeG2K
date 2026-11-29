@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.35-dev (November 29, 2026, Dev AutoBridge only, truck app only)
+- Driver map (experiment): Android Auto's map now draws into GM's own map page on the driver display (through the Templates Host), so GM brings it back whenever you switch back to that page. Before, GM put its other pages over AutoBridge's own screen and never brought it back. The now-playing card isn't on the driver display in this version. Once after updating, while parked: hold End Call about 30 s to restart the truck's screen.
+
 ## 0.8.34-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Truck bar (Sierra): range now sits in a gauge like the gear ring: the ring fills to the battery's charge with a white needle, the range in the middle and the battery's kWh (left / full) under it.
 - Truck bar: a trip gauge in the charge door's place, parked or driving: mi/kWh on a 0-4 ring with a needle, kWh used, and the trip's miles under it. Starts at 0 on a new trip. The charge door comes back only while it's open or the truck charges (tap either for settings, as before).
