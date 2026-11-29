@@ -33,6 +33,8 @@ import kotlin.math.roundToInt
 /** Full-screen Android Auto projection, with a status panel while no phone is connected. */
 /** Request code for the full-screen capture consent. */
 private const val CAPTURE = 7
+/** The screen shape goes in the log once per run, not on every resume. */
+private var shapeLogged = false
 
 class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var root: FrameLayout
@@ -119,6 +121,25 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         settingsPanel.shown(true)
         resumed = true
         root.requestLayout()  // measure again now that the bars are as set
+        root.post(::logScreenShape)
+    }
+
+    /**
+     * Once per run: the truck screen's shape as Android reports it. The Silverado EV's curved right corner is
+     * black under AutoBridge while GM's own CarPlay fills it; this tells whether the truck declares it a cutout.
+     */
+    private fun logScreenShape() {
+        if (shapeLogged || Build.VERSION.SDK_INT < 31) return
+        val ins = window.decorView.rootWindowInsets ?: return
+        shapeLogged = true
+        val wm = getSystemService(WindowManager::class.java)
+        val cut = ins.displayCutout?.let { "safe ${it.safeInsetLeft},${it.safeInsetTop},${it.safeInsetRight},${it.safeInsetBottom} areas ${it.boundingRects} waterfall ${it.waterfallInsets}" } ?: "none"
+        val corners = listOf(android.view.RoundedCorner.POSITION_TOP_LEFT, android.view.RoundedCorner.POSITION_TOP_RIGHT,
+            android.view.RoundedCorner.POSITION_BOTTOM_RIGHT, android.view.RoundedCorner.POSITION_BOTTOM_LEFT)
+            .joinToString { p -> ins.getRoundedCorner(p)?.let { "${it.radius} at ${it.center.x},${it.center.y}" } ?: "-" }
+        Log.i(TAG, "screen shape: display ${display?.mode?.let { "${it.physicalWidth}x${it.physicalHeight}" }}, " +
+            "max window ${wm.maximumWindowMetrics.bounds}, window ${wm.currentWindowMetrics.bounds}, cutout $cut, " +
+            "rounded corners (TL, TR, BR, BL) $corners, system bars ${ins.getInsets(android.view.WindowInsets.Type.systemBars())}")
     }
 
     override fun onPause() {

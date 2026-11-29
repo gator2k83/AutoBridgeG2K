@@ -7,6 +7,7 @@ The truck app comes from the Play Store test. The phone app is on the [Releases]
 - Driver map card: on a phone call, the caller's name (and photo when the phone sends one) and how long you've been talking take the music's place; "Incoming call" while it rings.
 - Driver map card: before anything has played, the next 5 days' weather (from Open-Meteo, using the truck's location rounded to about 10 km).
 - Driver map card: this trip's efficiency in mi/kWh, like GM's Current Trip.
+- The log now records the truck screen's shape (cutout, rounded corners, window edges) once per run, to work out the black curved corner on the Silverado EV's screen.
 
 ## 0.8.20 (November 28, 2026, truck app only)
 - New **Driver map** tile in Settings, Display (Sierra page, off by default): Android Auto's map on the driver display, to the right of GM's speed block, with Android Auto's car, route and turn card kept clear of GM's gauges. It replaces GM's turn arrows there. After turning it on, restart the truck's screen once while parked (hold End Call about 30 s). It keeps working when you switch GM's driver display pages.
