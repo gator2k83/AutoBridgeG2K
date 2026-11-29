@@ -189,7 +189,8 @@ object DriverMap {
 
         override fun surfaceCreated(holder: SurfaceHolder) = surfaceIs(holder.surface)
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-        override fun surfaceDestroyed(holder: SurfaceHolder) = surfaceIs(null)
+        // A screen being replaced (a tap on the range) must not take the new screen's surface away when it goes.
+        override fun surfaceDestroyed(holder: SurfaceHolder) { if (screen?.get() === this) surfaceIs(null) }
 
         // Logged so a sent log shows what GM does to this screen when the driver switches its pages.
         override fun onStart() { super.onStart(); Log.i(TAG, "driver map: screen shown") }
