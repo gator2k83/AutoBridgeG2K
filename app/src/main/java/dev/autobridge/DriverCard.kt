@@ -94,7 +94,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
     }
     private val gap = View(c)  // keeps the song clear below GM's N, drawn over this column's top
     private val trip = label(Fonts.MEDIUM, WHITE)
-    private val efficiency = label(Fonts.MEDIUM, WHITE)  // this trip's kWh/mi, on its own line above the trip
+    private val efficiency = label(Fonts.MEDIUM, WHITE)  // this trip's mi/kWh, on its own line above the trip
     private val arrive = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
     private val topRow = LinearLayout(c)
     private val media = MediaController(c, NowPlaying.session(c).sessionToken)
@@ -110,7 +110,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         addView(mediaRow)
         addView(forecast)
         addView(View(c), LayoutParams(1, 0, 1f))  // spare height
-        // Along the bottom, just above GM's speed block: this trip's kWh/mi, then its miles and, on a route, the battery left on arriving.
+        // Along the bottom, just above GM's speed block: this trip's mi/kWh, then its miles and, on a route, the battery left on arriving.
         addView(efficiency)
         addView(LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(trip, LayoutParams(0, -2, 1f)); addView(arrive, LayoutParams(0, -2, 1f)) })
     }

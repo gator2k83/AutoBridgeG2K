@@ -25,11 +25,11 @@ object Trip {
         else -> s.copy(parkedAt = 0L)
     }
 
-    /** "0.46 kWh/mi" (or "29 kWh/100 km"); null for the first half mile, while the number still jumps around. */
+    /** "2.0 mi/kWh" like GM's Current Trip (or "3.2 km/kWh"); null for the first half mile, while the number still jumps around. */
     fun efficiency(wh: Float, meters: Float, miles: Boolean): String? {
         if (meters < 800f || wh <= 0f) return null
-        return if (miles) String.format(Locale.US, "%.2f kWh/mi", wh / 1000f / (meters / 1609.344f))
-        else String.format(Locale.US, "%.0f kWh/100 km", wh / 1000f / (meters / 100_000f))
+        val per = meters / (if (miles) 1609.344f else 1000f) / (wh / 1000f)
+        return String.format(Locale.US, "%.1f %s/kWh", per, if (miles) "mi" else "km")
     }
 
     @Volatile var now = State()

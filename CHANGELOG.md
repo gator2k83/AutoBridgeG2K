@@ -6,7 +6,7 @@ The truck app comes from the Play Store test. The phone app is on the [Releases]
 ## 0.8.32-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Truck bar: while driving, the power meter is a row of bars lit from zero: red to the right for power, green to the left for regen.
 - Driver map card: a new trip starts only when the truck leaves Park after more than 10 minutes in it, and the trip is saved, so AutoBridge restarting mid-drive keeps it (a phone reconnecting no longer matters).
-- Driver map card: this trip's average kWh/mi on its own line above the trip.
+- Driver map card: this trip's average efficiency in mi/kWh (like GM's Current Trip) on its own line above the trip.
 - Driver map card: on a phone call, the caller's name (and photo when the phone sends one) and how long you've been talking take the music's place; "Incoming call" while it rings.
 - Driver map card: before anything has played, the next 5 days' weather (from Open-Meteo, using the truck's location rounded to about 10 km; AutoBridge's first use of the internet).
 - Equalizer (Sierra): 3 red lights at the top of each column instead of 2 (10 green, 5 yellow, 3 red), and the truck bar stays showing under it.

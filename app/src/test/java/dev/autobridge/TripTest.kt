@@ -23,8 +23,8 @@ class TripTest {
     }
 
     @Test fun efficiencyInTheTrucksUnits() {
-        assertEquals("0.46 kWh/mi", Trip.efficiency(9200f, 20 * 1609.344f, miles = true))
-        assertEquals("29 kWh/100 km", Trip.efficiency(9200f, 32_000f, miles = false))
+        assertEquals("2.0 mi/kWh", Trip.efficiency(13_650f, 27.3f * 1609.344f, miles = true))  // GM's own Current Trip photo
+        assertEquals("3.5 km/kWh", Trip.efficiency(9200f, 32_000f, miles = false))
         assertEquals(null, Trip.efficiency(300f, 500f, miles = true))  // under half a mile
         assertEquals(4000f, Trip.State(startKm = 100f, speedM = 9f).meters(104f))
     }
