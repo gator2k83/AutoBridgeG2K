@@ -715,6 +715,12 @@ class Settings(private val context: Context) {
     companion object {
         /** Only the Silverado EV's screen is this wide; the Sierra EV's is nearly square. */
         fun wide(c: Context) = c.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
+        /** A Silverado EV gets GM's Chevrolet look ([Gm]); a Sierra keeps the black, red-lamp one. GM's make decides;
+         *  a wide screen (only the Silverado EV's) settles it while the car service hasn't answered. */
+        fun silverado(c: Context): Boolean {
+            val make = BridgeService.instance?.carInfo?.get(0) ?: ""
+            return make.contains("chev", ignoreCase = true) || (!make.contains("gmc", ignoreCase = true) && wide(c))
+        }
         // Android Auto's session_configuration bits (ServiceDiscoveryResponse field 13)
         const val HIDE_CLOCK = 1
         const val HIDE_SIGNAL = 2

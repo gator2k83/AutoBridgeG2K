@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.19 (November 28, 2026, truck app only)
+- Silverado EV: new Settings page and Equalizer in GM's Chevrolet look (navy screen, white line icons with labels, a blue dash under whatever is on). Everything fits on one screen: setup on the left (Check Wi-Fi, Edit, Forget, pairing code), everything else on the right. No battery card and no truck bar on the Silverado.
+- Sierra EV: unchanged.
+
 ## 0.8.18 (November 28, 2026, truck app only)
 - Silverado EV: Settings says SILVERADO EV (the Sierra picture is hidden until there's a Silverado one). Sierra trucks still show the Sierra and its name.
 - The hotspot Edit box and other pop-ups fit a wide, short screen, so the BSSID field and Save are no longer cut off.

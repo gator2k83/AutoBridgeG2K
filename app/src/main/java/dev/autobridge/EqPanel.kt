@@ -18,26 +18,66 @@ import kotlin.math.roundToInt
 
 /** The music equalizer page, opened from settings: presets, an on/off switch and 10 draggable bands. */
 /** [toAndroidAuto] closes the EQ and the settings page under it, straight back to Android Auto. */
-class EqPanel(context: Context, private val k: Float, private val toAndroidAuto: () -> Unit) : FrameLayout(context) {
+/** [gm]: the Silverado EV's look ([Gm]); otherwise the Sierra's black, red-lamp one. */
+class EqPanel(context: Context, private val k: Float, private val gm: Boolean, private val toAndroidAuto: () -> Unit) : FrameLayout(context) {
     private val s = Settings(context)
     private val eq = Equalizer.music
-    private val bands = EqView(context, k) { g -> eq.gains = g; save(CUSTOM) }
-    private val presetViews = mutableMapOf<String, TextView>()
-    private val power = icon(SettingsPanel.Glyph.EQ) { eq.enabled = !eq.enabled; s.eqEnabled = eq.enabled; refresh() }
-    private val adjust = icon(SettingsPanel.Glyph.EDIT) { if (!driving()) { s.eqAdjust = !s.eqAdjust; refresh() } }
-    private val aa = icon(SettingsPanel.Glyph.AA, momentary = true) { toAndroidAuto() }
+    private val bands = EqView(context, k, gm) { g -> eq.gains = g; save(CUSTOM) }
+    private val presetViews = mutableMapOf<String, View>()
+    private val powerClick = { eq.enabled = !eq.enabled; s.eqEnabled = eq.enabled; refresh() }
+    private val adjustClick = { if (!driving()) { s.eqAdjust = !s.eqAdjust; refresh() } }
+    private val power: View = if (gm) Gm.item(context, k, Gm.Icon.POWER, "EQ On", 40f, 92, powerClick) else icon(SettingsPanel.Glyph.EQ, onClick = powerClick)
+    private val adjust: View = if (gm) Gm.item(context, k, Gm.Icon.PENCIL, "Adjust", 40f, 92, adjustClick) else icon(SettingsPanel.Glyph.EDIT, onClick = adjustClick)
+    private val aa: View = if (gm) Gm.item(context, k, Gm.Icon.AA, "Android Auto", 40f, 92) { toAndroidAuto() } else icon(SettingsPanel.Glyph.AA, momentary = true) { toAndroidAuto() }
     private val hint = text(26f, MUTED)
-    private val slots = (1..SLOTS).map { n ->
-        Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply {
-            minWidth = 0; setPadding(0, 0, 0, px(6))
-            setOnLongClickListener { store(n, this); true }
-        }
+    private val slots: List<View> = (1..SLOTS).map { n ->
+        (if (gm) Gm.item(context, k, null, "Custom $n", 44f) { load(n) }
+        else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)) })
+            .apply { setOnLongClickListener { store(n, this); true } }
     }
 
     init {
         setBackgroundColor(BLACK)
         isClickable = true
         visibility = GONE
+        if (gm) buildGm() else buildSierra()
+    }
+
+    /** The Silverado's equalizer: GM launcher items on top, presets as words with the blue dash, glowing bands. */
+    private fun buildGm() {
+        background = Gm.Glass()
+        hint.setTextColor(Gm.DIM); hint.setTextSize(TypedValue.COMPLEX_UNIT_PX, 32f * k)
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(70), px(36), px(70), px(30))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.BOTTOM
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "SOUND"; letterSpacing = 0.2f })
+                    addView(Gm.text(context, k, 92f, weight = Fonts.LIGHT).apply { text = "Equalizer" })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                for (v in listOf(power, adjust, aa, Gm.item(context, k, Gm.Icon.GEAR, "Settings", 40f, 92) { close() }))
+                    addView(v, LinearLayout.LayoutParams(px(320), -2))
+            })
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.TOP  // preset and Custom names on one line; Custom's Saved/Empty hangs below
+                Equalizer.PRESETS.forEach { (name, gains) ->
+                    val b = Gm.item(context, k, null, name, 44f) { eq.gains = gains; bands.gains = gains.copyOf(); save(name) }
+                    presetViews[name] = b
+                    addView(b, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(40) })
+                }
+                addView(View(context).apply { setBackgroundColor(Gm.RULE) }, LinearLayout.LayoutParams(px(2), px(70)).apply { topMargin = px(20); marginEnd = px(54) })
+                slots.forEach { addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(40) }) }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+            addView(View(context).apply { setBackgroundColor(Gm.RULE) }, LinearLayout.LayoutParams(-1, px(2)))
+            addView(bands, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(10) })
+            addView(hint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        }
+        addView(page, LayoutParams(-1, -1))
+    }
+
+    private fun buildSierra() {
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(64), px(90), px(64), px(40))
@@ -121,12 +161,13 @@ class EqPanel(context: Context, private val k: Float, private val toAndroidAuto:
         slots.forEachIndexed { i, b ->
             val n = i + 1; val empty = s.eqSlot(n) == null
             Lamp.lit(b, current == "Custom $n")
-            b.setTextColor(if (empty) MUTED else WHITE)
+            if (b is Gm.Item) { b.sub.text = if (empty) "Empty" else "Saved"; b.sub.visibility = VISIBLE }
+            else (b as TextView).setTextColor(if (empty) MUTED else WHITE)
             b.contentDescription = "Custom $n, " + if (empty) "empty (flat). Press and hold to save the current curve here." else "saved. Press and hold to save the current curve here instead."
         }
         Lamp.lit(power, eq.enabled); power.contentDescription = "Equalizer ${if (eq.enabled) "on" else "off"}"
         val running = BridgeService.instance?.video != null  // Android Auto's badge: blue while it runs, grey when not
-        (aa.getChildAt(0) as SettingsPanel.GlyphView).running = running
+        ((aa as? FrameLayout)?.getChildAt(0) as? SettingsPanel.GlyphView)?.running = running
         aa.contentDescription = "Android Auto, ${if (running) "running" else "not connected"}"
         val shown = s.eqAdjust && !driving()
         Lamp.lit(adjust, shown); adjust.alpha = if (driving()) 0.4f else 1f
@@ -169,7 +210,7 @@ class EqPanel(context: Context, private val k: Float, private val toAndroidAuto:
     }
 
     /** All 10 bands in one view: grid, LED lights, a fader cap per band and dB values; drag to set. */
-    private class EqView(c: Context, private val k: Float, private val onChange: (FloatArray) -> Unit) : View(c) {
+    private class EqView(c: Context, private val k: Float, private val gm: Boolean, private val onChange: (FloatArray) -> Unit) : View(c) {
         var gains = FloatArray(Equalizer.BANDS.size)
             set(v) { field = v; invalidate() }
         var dim = false
@@ -185,6 +226,7 @@ class EqPanel(context: Context, private val k: Float, private val toAndroidAuto:
 
         override fun onDraw(c: Canvas) {
             p.typeface = face
+            if (gm) return drawGm(c)
             // grid: +12, +6, 0, -6, -12 dB
             for ((n, db) in GRID.withIndex()) {
                 p.style = Paint.Style.STROKE; p.strokeWidth = if (db == 0f) 2.5f * k else 1.5f * k
@@ -207,6 +249,53 @@ class EqPanel(context: Context, private val k: Float, private val toAndroidAuto:
                 if (valueOf[i] != g) { valueOf[i] = g; valueText[i] = if (g > 0) "+${fmt(g)}" else fmt(g) }
                 c.drawText(valueText[i], x(i), top - 44f * k, p)
             }
+        }
+
+        /** Silverado: a faint zero line, thin white rails, the music as a soft blue glow, white knobs ringed in blue. */
+        private fun drawGm(c: Canvas) {
+            p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * k; p.color = 0x24FFFFFF
+            c.drawLine(left, y(0f), right, y(0f), p)
+            p.style = Paint.Style.FILL; p.color = Gm.DIM; p.textSize = 26f * k; p.textAlign = Paint.Align.RIGHT
+            for ((t, db) in listOf("+12" to 12f, "0" to 0f, "−12" to -12f)) c.drawText(t, left - 24f * k, y(db) + 9f * k, p)
+            for (i in gains.indices) { p.color = 0x38FFFFFF; c.drawRect(x(i) - 1f * k, top, x(i) + 1f * k, bottom, p) }
+            val heard = levels()
+            val half = 36f * k
+            val a = if (dim) 0.45f else 1f
+            for (i in gains.indices) {
+                val h = (bottom - top) * shown[i]
+                if (h < 1f) continue
+                p.shader = android.graphics.LinearGradient(0f, bottom, 0f, bottom - h,
+                    intArrayOf(0x003D8BFF, ((0x55 * a).toInt() shl 24) or 0x3D8BFF, ((0x88 * a).toInt() shl 24) or 0x8FC0FF), floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                c.drawRoundRect(x(i) - half, bottom - h, x(i) + half, bottom, 8f * k, 8f * k, p)
+                p.shader = null
+            }
+            p.color = Gm.DIM; p.textSize = 32f * k; p.textAlign = Paint.Align.CENTER
+            for (i in gains.indices) c.drawText(Equalizer.LABELS[i], x(i), bottom + 64f * k, p)
+            schedule(heard)
+            if (!adjust) return
+            for (i in gains.indices) {
+                val cx = x(i); val cy = y(gains[i]); val r = 34f * k
+                p.color = Gm.BLUE; c.drawCircle(cx, cy, r + 6f * k, p)
+                p.color = 0xFF0A1830.toInt(); c.drawCircle(cx, cy, r + 2f * k, p)
+                p.color = if (dim) 0xFFB8C2D0.toInt() else WHITE; c.drawCircle(cx, cy, r - 2f * k, p)
+                val g = gains[i]
+                if (valueOf[i] != g) { valueOf[i] = g; valueText[i] = if (g > 0) "+${fmt(g)}" else fmt(g) }
+                p.color = WHITE; p.textSize = 34f * k; c.drawText(valueText[i], cx, top - 40f * k, p)
+            }
+        }
+
+        /** Updates [shown] from what the speakers play: jumps up with the music, falls back slowly. Null: nothing playing. */
+        private fun levels(): FloatArray? {
+            val eq = Equalizer.music
+            val heard = if (eq.metering) eq.levelsHeard(System.nanoTime()) else null
+            for (i in gains.indices) { val t = heard?.get(i) ?: 0f; shown[i] = if (t > shown[i]) t else shown[i] * 0.88f }
+            return heard
+        }
+
+        private fun schedule(heard: FloatArray?) {
+            removeCallbacks(tick)
+            val idle = heard == null && shown.all { it < 0.01f }
+            if (Equalizer.music.metering) postDelayed(tick, if (idle) 250L else 33L)
         }
 
         /** What each column shows; jumps up with the music and falls back slowly, like a stereo's lights. */

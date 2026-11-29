@@ -115,6 +115,7 @@ object Lamp {
     /** Shows a switch's state on its lamp, and tells TalkBack. */
     fun lit(v: View, on: Boolean) {
         (v.background as? LampDrawable)?.on = on
+        (v as? Gm.Item)?.lit = on  // the Silverado look: a blue dash instead of a red lamp
         v.isSelected = on  // TalkBack says "selected" on every version
         if (android.os.Build.VERSION.SDK_INT >= 30) v.stateDescription = if (on) "On" else "Off"  // Android 11+ also says on/off
     }
