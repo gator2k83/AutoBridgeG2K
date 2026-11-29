@@ -44,6 +44,18 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
         private set
     @Volatile var decoded = false
         private set
+    // The driver display's frames over the last 10 s (logged, [keepWhileHidden] only): to see why it can come back black.
+    private var framesIn = 0; private var framesKept = 0; private var framesOut = 0
+    private val report = object : Runnable {
+        override fun run() {
+            if (framesIn + framesOut > 0 || waitForKeyFrame)
+                Log.i(TAG, "driver video, last 10 s: $framesIn in, $framesKept decoded, $framesOut shown or parked, " +
+                    "${if (surface == null) "parked (no screen)" else "on screen"}${if (waitForKeyFrame) ", waiting for a key frame" else ""}")
+            framesIn = 0; framesKept = 0; framesOut = 0
+            handler.postDelayed(this, 10_000)
+        }
+    }
+    init { if (keepWhileHidden) handler.postDelayed(report, 10_000) }
 
     fun attach(surface: Surface) = handler.post {
         val c = codec
@@ -64,7 +76,7 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
                 setCallback(object : MediaCodec.Callback() {
                     override fun onInputBufferAvailable(c: MediaCodec, index: Int) { if (c === codec) { freeInputs.addLast(index); feed() } }
                     override fun onOutputBufferAvailable(c: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-                        if (c === codec) { decoded = true; runCatching { c.releaseOutputBuffer(index, true) } }
+                        if (c === codec) { decoded = true; framesOut++; runCatching { c.releaseOutputBuffer(index, true) } }
                     }
                     override fun onError(c: MediaCodec, e: MediaCodec.CodecException) {
                         Log.w(TAG, "decoder error", e)
@@ -107,13 +119,14 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
     }
 
     /** Ends the decoder and its thread; the instance can't be used afterwards. */
-    fun release() = handler.post { closeCodec(); parking?.close(); parking = null; thread.quitSafely() }
+    fun release() = handler.post { handler.removeCallbacks(report); closeCodec(); parking?.close(); parking = null; thread.quitSafely() }
 
     /** Called on the connection thread; only hands the frame over. */
     fun frame(data: ByteArray, timestampUs: Long) = handler.post {
         val types = nalTypes(data, hevc)  // one scan per frame, up to 60 a second
         val isConfig = isConfig(types, hevc)
         if (isConfig) config = data
+        framesIn++
         if (codec == null) return@post
         val key = hasKeyFrame(types, hevc)
         if (waitForKeyFrame) {
@@ -121,7 +134,7 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
             if (key) waitForKeyFrame = false
         }
         // SPS/PPS sent together with an IDR is a normal frame with in-band config, not config-only.
-        frames.addLast(Frame(data, timestampUs, isConfig && !key))
+        frames.addLast(Frame(data, timestampUs, isConfig && !key)); framesKept++
         if (frames.size > MAX_BACKLOG) {  // ~half a second behind: catch up at the next key frame
             frames.clear()
             waitForKeyFrame = true

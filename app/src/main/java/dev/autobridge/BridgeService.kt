@@ -512,6 +512,7 @@ class BridgeService : Service() {
     private fun driverSurfaceChanged() {
         val d = driverDecoder ?: return
         val s = DriverMap.surface
+        Log.i(TAG, "driver map: ${if (s != null) "screen surface ready, video moved onto it" else "screen surface gone, video parked"}")
         if (s != null) d.attach(s) else d.detach()
         if (s != null) handle.takeIf { it != 0L }?.let { Native.driverFocus(it) }  // a key frame for the new surface
     }

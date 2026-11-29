@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.38-dev (November 29, 2026, Dev AutoBridge only, truck app only)
+- Driver map: the log now shows, every 10 s, how many frames of the driver map arrive and are shown, and when the screen gets or loses its picture, to find why the map comes back black after a tap on the range.
+
 ## 0.8.37-dev (November 29, 2026, Dev AutoBridge only, truck app only)
 - Driver map back the old way (its own screen with the now-playing card): GM never handed its map page to AutoBridge (0.8.35-dev), and the steering-wheel buttons never reach AutoBridge (0.8.36-dev), so both are undone. GM's turn arrows go off again while the driver map is on (once, while parked: hold End Call about 30 s to restart the truck's screen).
 - Tap the range gauge on the truck bar to bring the driver map back after switching GM's driver display pages.
