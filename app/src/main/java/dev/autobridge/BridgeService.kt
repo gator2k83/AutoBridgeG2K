@@ -842,6 +842,8 @@ class Settings(private val context: Context) {
     var eqGains: String? get() = p.getString("eqGains", null); set(v) = p.edit().putString("eqGains", v).apply()
     var eqEnabled: Boolean get() = p.getBoolean("eqOn", true); set(v) = p.edit().putBoolean("eqOn", v).apply()
     var eqAdjust: Boolean get() = p.getBoolean("eqAdjust", true); set(v) = p.edit().putBoolean("eqAdjust", v).apply()
+    /** The Sierra EQ's light colours: an index into EqPanel's COLORS. */
+    var eqColors: Int get() = p.getInt("eqColors", 0); set(v) = p.edit().putInt("eqColors", v).apply()
     var eqPreset: String get() = p.getString("eqPreset", "Flat") ?: "Flat"; set(v) = p.edit().putString("eqPreset", v).apply()
     /** The owner's saved EQs (EQ 1..3 on the EQ page), as [Equalizer.encode]; null while empty. */
     fun eqSlot(n: Int): String? = p.getString("eqSlot$n", null)

@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.39-dev (November 29, 2026, Dev AutoBridge only, truck app only)
+- Equalizer (Sierra): each column has a thin peak line that jumps to its loudest point, holds 1.5 s, then drifts down. A new button next to EQ on picks the lights' colours: Classic (green, yellow, red), Rainbow (each band its own colour, bass red to treble violet), Red or Ice; it's remembered. Silverado unchanged.
+
 ## 0.8.38-dev (November 29, 2026, Dev AutoBridge only, truck app only)
 - Driver map: the log now shows, every 10 s, how many frames of the driver map arrive and are shown, and when the screen gets or loses its picture, to find why the map comes back black after a tap on the range.
 
