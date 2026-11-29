@@ -295,6 +295,9 @@ class SettingsPanel(
     /** Straight to the equalizer (press and hold on the floating gear); its gear and Android Auto buttons work as usual. */
     fun openEq() { open(); openEqPage() }
 
+    /** The Equalizer if it's closed, else straight back to Android Auto (closing settings too). */
+    fun toggleEq() { if (eqPanel.visibility == VISIBLE) { eqPanel.close(); close() } else openEq() }
+
     /** The settings that change Android Auto's shape; a tile tapped on and back off changes nothing. */
     private fun shape() = listOf<Any>(s.barEnabled, s.statusBarShown, s.hevcEnabled, s.aaDpi, s.aaHidden, s.driverMap)
     private var shapeAtOpen = emptyList<Any>()

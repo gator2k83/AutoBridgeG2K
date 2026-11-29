@@ -1,6 +1,9 @@
 package dev.autobridge
 
 import android.content.Context
+import android.content.Intent
+import android.util.Log
+import android.view.KeyEvent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadata
@@ -38,11 +41,43 @@ object NowPlaying {
             override fun onSkipToNext() = key(NEXT)
             override fun onSkipToPrevious() = key(PREVIOUS)
             override fun onStop() = key(PAUSE)
+            override fun onMediaButtonEvent(intent: Intent): Boolean {
+                val e = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return super.onMediaButtonEvent(intent)
+                // Logged so a sent log shows what each steering-wheel button sends.
+                Log.i("AutoBridge", "media button: ${KeyEvent.keyCodeToString(e.keyCode)} ${if (e.action == KeyEvent.ACTION_DOWN) "down" else "up"}" +
+                    " repeat ${e.repeatCount} held ${e.eventTime - e.downTime} ms")
+                if (e.keyCode !in MUSIC_KEYS || Settings.silverado(context.applicationContext)) return super.onMediaButtonEvent(intent)
+                // Press and hold the music button: Android Auto <-> Equalizer. A short press still plays or pauses.
+                val long = e.repeatCount > 0 || e.isLongPress || (e.action == KeyEvent.ACTION_UP && e.eventTime - e.downTime >= LONG_MS)
+                when {
+                    e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 -> held = false
+                    long && !held -> { held = true; toggleEq(context.applicationContext) }
+                    e.action == KeyEvent.ACTION_UP && !held -> when (e.keyCode) {
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> key(PLAY)
+                        KeyEvent.KEYCODE_MEDIA_PAUSE -> key(PAUSE)
+                        else -> key(if (state == PlaybackState.STATE_PLAYING) PAUSE else PLAY)
+                    }
+                }
+                return true
+            }
         })
         session = s
     }
 
     private fun key(code: Int) { BridgeService.instance?.key(code) }
+
+    private val MUSIC_KEYS = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+        KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MUSIC)
+    private const val LONG_MS = 600L
+    private var held = false  // this press already switched screens: its release does nothing more
+
+    /** AutoBridge to the front, then the Equalizer opens, or closes back to Android Auto if it's open (MainActivity). */
+    private fun toggleEq(c: Context) {
+        Log.i("AutoBridge", "media button held: Android Auto <-> Equalizer")
+        runCatching {
+            c.startActivity(Intent(c, MainActivity::class.java).setAction(MainActivity.TOGGLE_EQ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Log.w("AutoBridge", "could not bring up the Equalizer: $it") }
+    }
 
     /** Phone connected: claim the truck's media source right away, as OCBM does, before FM can. */
     @Synchronized fun connected(context: Context) {

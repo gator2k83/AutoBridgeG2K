@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.36-dev (November 29, 2026, Dev AutoBridge only, truck app only)
+- Steering wheel (Sierra): press and hold the music (play/pause) button to switch from Android Auto to the Equalizer, and again to go back. A short press still plays or pauses. Every media button press is now logged, so a sent log shows what each button sends.
+
 ## 0.8.35-dev (November 29, 2026, Dev AutoBridge only, truck app only)
 - Driver map (experiment): Android Auto's map now draws into GM's own map page on the driver display (through the Templates Host), so GM brings it back whenever you switch back to that page. Before, GM put its other pages over AutoBridge's own screen and never brought it back. The now-playing card isn't on the driver display in this version. Once after updating, while parked: hold End Call about 30 s to restart the truck's screen.
 
