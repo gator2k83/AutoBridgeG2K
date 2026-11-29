@@ -926,14 +926,15 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
     auto sens = std::make_shared<Sensors>(*s);
     auto playing = std::make_shared<NowPlaying>(*s);
     auto navigation = std::make_shared<Navigation>(*s);
-    auto calls = std::make_shared<Phone>(*s);
     auto control = std::make_shared<Control>(*s);
 
     std::shared_ptr<DriverVideo> driver;
     std::shared_ptr<DriverKeys> driverKeys;
+    std::shared_ptr<Phone> calls;  // callers only feed the driver card: no driver map (the Silverado), no call channel
     if (cfg.driver) {
         driver = std::make_shared<DriverVideo>(*s);
         driverKeys = std::make_shared<DriverKeys>(*s);
+        calls = std::make_shared<Phone>(*s);
         s->driverChannel = driver->ch;
     }
     s->videoChannel = video->ch;
@@ -948,12 +949,11 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
         sens->fill(r);
         playing->fill(r);
         navigation->fill(r);
-        calls->fill(r);
-        if (driver) { driver->fill(r); driverKeys->fill(r); }
+        if (driver) { driver->fill(r); driverKeys->fill(r); calls->fill(r); }
     };
-    s->keep = {video, mic, in, sens, playing, navigation, calls, control};
+    s->keep = {video, mic, in, sens, playing, navigation, control};
     for (auto &a : audios) s->keep.push_back(a);
-    if (driver) { s->keep.push_back(driver); s->keep.push_back(driverKeys); }
+    if (driver) { s->keep.push_back(driver); s->keep.push_back(driverKeys); s->keep.push_back(calls); }
 
     s->strand.dispatch([=] {
         video->ch->receive(video);
@@ -963,8 +963,7 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
         sens->ch->receive(sens);
         playing->ch->receive(playing);
         navigation->receive();
-        calls->receive();
-        if (driver) { driver->ch->receive(driver); driverKeys->receive(); }
+        if (driver) { driver->ch->receive(driver); driverKeys->receive(); calls->receive(); }
         control->start();
     });
     s->thread = std::thread([s] { s->run(); });
