@@ -48,6 +48,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
+    <!-- The driver display's card shows the icon of the truck's own copy of the app playing on the phone (AppIcons). -->
+    <queries>
+        <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:label="AutoBridge"
@@ -110,6 +119,20 @@
         <service android:name=".VoiceRecognitionService" android:exported="true" android:label="AutoBridge">
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
         </service>
+
+        <!-- Android Auto's map on the driver display (DriverMap, off by default): an untouchable full-screen
+             picture started on that display, in its own task so it never comes up on the main screen. -->
+        <activity
+            android:name=".DriverMap$DriverScreen"
+            android:exported="false"
+            android:launchMode="standard"
+            android:taskAffinity="dev.autobridge.driver"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <meta-data android:name="distractionOptimized" android:value="true" />
+        </activity>
 
         <!-- Cluster turn-by-turn (ClusterNav). The Templates Host binds the service only after this
              activity has opened once; it lives in its own hidden task. -->

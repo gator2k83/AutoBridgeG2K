@@ -3,6 +3,16 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.20 (November 28, 2026, truck app only)
+- New **Driver map** tile in Settings, Display (Sierra page, off by default): Android Auto's map on the driver display, to the right of GM's speed block, with Android Auto's car, route and turn card kept clear of GM's gauges. It replaces GM's turn arrows there. After turning it on, restart the truck's screen once while parked (hold End Call about 30 s). It keeps working when you switch GM's driver display pages.
+- Driver map card, top left above GM's speed block, in GM's font: the time and battery %, now playing (the app's icon, song on one line, a rolling progress squiggle) or, while charging, the power and time to the limit; on a route, this trip's miles and the battery % you'll arrive with.
+- Truck bar: GM's font, GM's power meter (battery and regen icons, zero a quarter of the way in), the speed inside the gear ring, no outlines, one red everywhere, range rounded down like GM's own display.
+- Screenshots: while the driver map is up, a second picture of the driver display is saved next to the usual one (...-driver.png), even when AutoBridge isn't on the main screen.
+- The pairing code shows as dots on Settings; press and hold it in Park to see it.
+- Start screen: says "Truck hotspot not set" (with what to do) when the truck has no hotspot details, instead of waiting on Bluetooth; a repeated status line shows once; draws far less often, and not at all under Settings or the Equalizer.
+- Silverado EV: the truck bar is always off; the Android Auto size is read aloud after a change.
+- One shared copy of the pairing code check for the truck and phone apps (no change for the phone app; 0.8.9 still works).
+
 ## 0.8.19 (November 28, 2026, truck app only)
 - Silverado EV: new Settings page and Equalizer in GM's Chevrolet look (navy screen, white line icons with labels, a blue dash under whatever is on). Everything fits on one screen: setup on the left (Check Wi-Fi, Edit, Forget, pairing code), everything else on the right. No battery card and no truck bar on the Silverado.
 - Sierra EV: unchanged.

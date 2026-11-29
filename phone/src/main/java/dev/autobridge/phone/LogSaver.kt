@@ -1,5 +1,7 @@
 package dev.autobridge.phone
 
+import dev.autobridge.Pairing
+
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri

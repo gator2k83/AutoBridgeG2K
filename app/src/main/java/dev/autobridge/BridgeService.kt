@@ -21,6 +21,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
+import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -49,6 +50,12 @@ class BridgeService : Service() {
         var capture: ((done: (ByteArray?) -> Unit) -> Unit)? = null
         /** Latest truck values, for the bar under Android Auto. */
         @Volatile var latestTruck = Truck()
+        /** The odometer when this trip began (the first reading, or a phone connecting after 10+ minutes away). */
+        @Volatile var tripStartKm: Float? = null
+        /** This trip's metres added up from the speed: the trip when the truck doesn't share its odometer. Null until a speed arrives. */
+        @Volatile var tripSpeedM: Float? = null
+        private var lastSpeedNs = 0L
+        private const val NEW_TRIP_MS = 10 * 60_000L
         /** Name of the phone that last connected over Bluetooth (settings page). */
         @Volatile var phoneName: String? = null
         const val EXTRA_BOOT = "boot"
@@ -73,6 +80,7 @@ class BridgeService : Service() {
     private val mic = Mic { pcm, n -> synchronized(micLock) { handle.takeIf { it != 0L }?.let { Native.mic(it, pcm, n) } } }
     @Volatile private var handle = 0L
     private var sessionId = 0
+    private var lastSessionEnd = 0L
     /** Video layout of the current session (null when no phone is connected). */
     var video: VideoConfig? = null
         private set
@@ -80,6 +88,8 @@ class BridgeService : Service() {
     @Volatile var hevc = false
         private set
     private var decoder: VideoDecoder? = null
+    /** The driver display's map, while a session offers it (DriverMap). */
+    private var driverDecoder: VideoDecoder? = null
     private var car: Car? = null
     /** True while the truck requires distraction-optimized screens. Starts true: if the car service never answers, stay locked. */
     @Volatile var moving = true
@@ -436,6 +446,8 @@ class BridgeService : Service() {
 
     private fun startSession(fd: Int) {
         if (!running) { ParcelFileDescriptor.adoptFd(fd).close(); return }  // this copy was stopped meanwhile
+        // A phone connecting after 10+ minutes without one is a new trip; a quick reconnect mid-drive isn't.
+        if (lastSessionEnd != 0L && System.currentTimeMillis() - lastSessionEnd > NEW_TRIP_MS) { tripStartKm = truck.odometerKm; tripSpeedM = 0f }
         endSession()
         val plan = Display.config(this)
         val v = plan.main
@@ -445,10 +457,20 @@ class BridgeService : Service() {
             // On main, like every other caller: endSession there frees the session, so the handle can't go stale mid-call.
             main.post { handle.takeIf { it != 0L }?.let { h -> Native.videoFocus(h, true) } }
         }.also { d -> surface?.let { d.attach(it) } }
+        val driver = if (prefs.driverMap) DriverMap.find(this) else null
+        val driverCfg = driver?.let { DriverMap.offer(it.w, it.h) }
+        if (driver != null) {
+            driverDecoder = VideoDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720, keepWhileHidden = true) {
+                main.post { handle.takeIf { it != 0L }?.let { h -> Native.driverFocus(h) } }
+            }
+            DriverMap.onSurface = ::driverSurfaceChanged
+            driverSurfaceChanged()  // the screen may still be up from the last session
+            DriverMap.open(this, driver)
+        }
         audio.holdFocus()
         NowPlaying.connected(this)
         startedAt = System.currentTimeMillis(); pinged = false
-        handle = Native.start(fd, plan.toArray(), truck.toArray(), gpsAllowed(), prefs.aaHidden, carInfo, Callbacks(++sessionId, plan))
+        handle = Native.start(fd, plan.toArray(), truck.toArray(), gpsAllowed(), prefs.aaHidden, carInfo, driverCfg, Callbacks(++sessionId, plan))
         main.removeCallbacks(watchdog); main.postDelayed(watchdog, 2000)
         watchGps()
         Log.i(TAG, "video offered: ${if (plan.hevc) "H.265" else "H.264"} " + plan.configs.joinToString { "${it.codecW}x${it.codecH}" } +
@@ -466,6 +488,7 @@ class BridgeService : Service() {
         stopGps()
         main.removeCallbacks(watchdog)
         val h = handle
+        if (h != 0L) lastSessionEnd = System.currentTimeMillis()
         synchronized(micLock) { handle = 0 }
         if (h != 0L) Native.stop(h)
         audio.release()
@@ -473,6 +496,10 @@ class BridgeService : Service() {
         ClusterNav.phoneGone()
         decoder?.release()
         decoder = null
+        DriverMap.onSurface = null
+        driverDecoder?.release()
+        driverDecoder = null
+        DriverMap.close()
         video = null
         onVideoActive?.invoke(false)
     }
@@ -483,6 +510,13 @@ class BridgeService : Service() {
         if (s != null) d.attach(s) else d.detach()
         // Asking for focus again makes the phone resend a key frame for the new decoder.
         handle.takeIf { it != 0L }?.let { Native.videoFocus(it, s != null) }
+    }
+
+    private fun driverSurfaceChanged() {
+        val d = driverDecoder ?: return
+        val s = DriverMap.surface
+        if (s != null) d.attach(s) else d.detach()
+        if (s != null) handle.takeIf { it != 0L }?.let { Native.driverFocus(it) }  // a key frame for the new surface
     }
 
     fun key(code: Int) { handle.takeIf { it != 0L }?.let { Native.key(it, code) } }
@@ -517,14 +551,26 @@ class BridgeService : Service() {
     /** The phone app's screenshot button: AutoBridge's screen as the driver sees it, saved next to the logs. */
     private fun sendScreenshot() {
         val ip = phoneIp ?: return
-        val grab = capture ?: return say("Screenshot: AutoBridge isn't on the truck's screen")
+        val grab = capture
         main.post {
-            grab { png ->
-                if (png == null) return@grab say("Screenshot failed")
+            // Not on the main screen: still take the driver display below.
+            if (grab == null) say("Screenshot: AutoBridge isn't on the truck's screen")
+            grab?.invoke { png ->
+                if (png == null) return@invoke say("Screenshot failed")
                 thread(name = "ab-shot") {
                     val name = Logs.name("screen").removeSuffix(".txt") + ".png"
                     try { Logs.send(ip, carIp(), name, png, sealCode()); say("Screenshot saved on the phone: $name") }
                     catch (e: IOException) { say("Screenshot not sent: ${e.message}") }
+                }
+            }
+            // The driver display too, while the driver map is up: a second picture next to it.
+            DriverMap.shot { b ->
+                b ?: return@shot
+                thread(name = "ab-shot-driver") {
+                    val png = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                    val name = Logs.name("driver").removeSuffix(".txt") + ".png"
+                    try { Logs.send(ip, carIp(), name, png, sealCode()); say("Driver display saved on the phone: $name") }
+                    catch (e: IOException) { say("Driver display screenshot not sent: ${e.message}") }
                 }
             }
         }
@@ -576,6 +622,9 @@ class BridgeService : Service() {
             decoder?.frame(data, timestampUs)
             if (firstFrame) { firstFrame = false; Log.i(TAG, "first video frame${if (onVideoActive == null) " (screen not in front)" else ""}"); main.post { onVideoActive?.invoke(true) } }
         }
+        override fun onDriverVideo(data: ByteArray, timestampUs: Long) {
+            driverDecoder?.frame(data, timestampUs)
+        }
         override fun onAudio(stream: Int, pcm: ByteArray) = audio.write(stream, pcm)
         override fun onAudioState(stream: Int, playing: Boolean) = audio.state(stream, playing)
         // On main and for this session only: a late "open" while the session stops would leave the mic recording.
@@ -605,7 +654,7 @@ class BridgeService : Service() {
         }
         override fun onNowPlaying(song: String?, artist: String?, album: String?, art: ByteArray?, durationSec: Int) =
             NowPlaying.metadata(song, artist, album, art, durationSec)
-        override fun onPlayback(state: Int, positionSec: Int) = NowPlaying.playback(state, positionSec)
+        override fun onPlayback(state: Int, positionSec: Int, source: String?) = NowPlaying.playback(state, positionSec, source)
         override fun onNavStatus(status: Int) = ClusterNav.status(status)
         override fun onNavStep(type: Int, exit: Int, road: String?, cue: String?, destination: String?) = ClusterNav.step(type, exit, road, cue, destination)
         override fun onNavLegacyTurn(event: Int, side: Int, exit: Int, road: String?) = ClusterNav.legacyTurn(event, side, exit, road)
@@ -645,7 +694,12 @@ class BridgeService : Service() {
                 if (v.status != CarPropertyValue.STATUS_AVAILABLE) return
                 val x = v.value
                 truck = when (v.propertyId) {
-                    VehiclePropertyIds.PERF_VEHICLE_SPEED -> truck.copy(speedMs = (x as? Float)?.let(Math::abs))  // negative in reverse
+                    VehiclePropertyIds.PERF_VEHICLE_SPEED -> (x as? Float)?.let(Math::abs).also { ms ->
+                        // Distance from speed x time since the last reading (gaps over 5 s, e.g. asleep, count as nothing).
+                        val dt = (v.timestamp - lastSpeedNs) / 1e9f
+                        if (ms != null) tripSpeedM = (tripSpeedM ?: 0f) + if (lastSpeedNs != 0L && dt in 0f..5f) (truck.speedMs ?: ms) * dt else 0f
+                        lastSpeedNs = v.timestamp
+                    }.let { truck.copy(speedMs = it) }
                     VehiclePropertyIds.GEAR_SELECTION -> truck.copy(gear = x as? Int)
                     VehiclePropertyIds.PARKING_BRAKE_ON -> truck.copy(parkingBrake = x as? Boolean)
                     VehiclePropertyIds.EV_BATTERY_LEVEL -> truck.copy(batteryWh = x as? Float)
@@ -659,6 +713,7 @@ class BridgeService : Service() {
                     VehiclePropertyIds.EV_CHARGE_PORT_OPEN -> truck.copy(portOpen = x as? Boolean)
                     VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED -> truck.copy(portConnected = x as? Boolean)
                     VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE -> truck.copy(regen = x as? Int)
+                    VehiclePropertyIds.PERF_ODOMETER -> (x as? Float).let { km -> if (tripStartKm == null) tripStartKm = km; truck.copy(odometerKm = km) }
                     else -> truck
                 }
                 if (v.propertyId in AA_PROPS) pushSensors()
@@ -672,8 +727,10 @@ class BridgeService : Service() {
         runCatching { truck = truck.copy(miles = props.getProperty<Int>(VehiclePropertyIds.DISTANCE_DISPLAY_UNITS, 0).value == 0x24) }
         for (id in AA_PROPS + listOf(VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE, VehiclePropertyIds.EV_CHARGE_STATE,
             VehiclePropertyIds.EV_CHARGE_TIME_REMAINING, VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT, VehiclePropertyIds.EV_CHARGE_CURRENT_DRAW_LIMIT,
-            VehiclePropertyIds.EV_CHARGE_PORT_OPEN, VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED, VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE)) {
-            val rate = if (id == VehiclePropertyIds.PERF_VEHICLE_SPEED || id == VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE) 1f
+            VehiclePropertyIds.EV_CHARGE_PORT_OPEN, VehiclePropertyIds.EV_CHARGE_PORT_CONNECTED, VehiclePropertyIds.EV_REGENERATIVE_BRAKING_STATE,
+            VehiclePropertyIds.PERF_ODOMETER)) {
+            val rate = if (id == VehiclePropertyIds.PERF_VEHICLE_SPEED || id == VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE ||
+                           id == VehiclePropertyIds.PERF_ODOMETER) 1f
                        else CarPropertyManager.SENSOR_RATE_ONCHANGE
             runCatching { props.registerCallback(callback, id, rate) }.onFailure { Log.w(TAG, "truck won't share property $id: $it") }
         }
@@ -756,6 +813,8 @@ class Settings(private val context: Context) {
     var statusBarShown: Boolean get() = p.getBoolean("statusBar", true); set(v) { p.edit().putBoolean("statusBar", v).commit() }
     /** Offer the sharper H.265 1440p picture (settings page); off forces the proven 1080p. */
     var hevcEnabled: Boolean get() = p.getBoolean("hevc", true); set(v) { p.edit().putBoolean("hevc", v).commit() }
+    /** Android Auto's map on the driver display instead of GM's turn arrows (settings page). Off by default. */
+    var driverMap: Boolean get() = p.getBoolean("driverMap", false); set(v) { p.edit().putBoolean("driverMap", v).commit() }
     /** The music EQ (settings page): band gains in dB, on/off, and the preset name ("Custom" once edited). */
     var eqGains: String? get() = p.getString("eqGains", null); set(v) = p.edit().putString("eqGains", v).apply()
     var eqEnabled: Boolean get() = p.getBoolean("eqOn", true); set(v) = p.edit().putBoolean("eqOn", v).apply()

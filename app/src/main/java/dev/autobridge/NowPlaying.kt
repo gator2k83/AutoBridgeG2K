@@ -27,6 +27,9 @@ object NowPlaying {
     private var meta = MediaMetadata.Builder()
     private var state = PlaybackState.STATE_NONE
     private var positionSec = 0
+    /** The phone app playing (Android Auto's media_source, e.g. "Spotify"), for the driver display's card. */
+    @Volatile var source: String? = null
+        private set
 
     @Synchronized fun session(context: Context): MediaSession = session ?: MediaSession(context.applicationContext, "AutoBridge").also { s ->
         s.setCallback(object : MediaSession.Callback() {
@@ -45,6 +48,7 @@ object NowPlaying {
     @Synchronized fun connected(context: Context) {
         val s = session(context)
         meta = MediaMetadata.Builder()  // nothing from the last drive (artist, cover) on the dashboard
+        source = null
         meta.putString(MediaMetadata.METADATA_KEY_TITLE, "Android Auto").putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, "Android Auto")
         s.setMetadata(meta.build())
         state = PlaybackState.STATE_BUFFERING
@@ -79,7 +83,8 @@ object NowPlaying {
     }
 
     /** [phoneState]: 1 stopped, 2 playing, 3 paused (Android Auto's MediaPlaybackStatus). */
-    @Synchronized fun playback(phoneState: Int, positionSec: Int) {
+    @Synchronized fun playback(phoneState: Int, positionSec: Int, source: String? = null) {
+        if (!source.isNullOrBlank()) this.source = source
         state = when (phoneState) {
             2 -> PlaybackState.STATE_PLAYING
             3 -> PlaybackState.STATE_PAUSED

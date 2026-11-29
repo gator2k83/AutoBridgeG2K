@@ -139,7 +139,7 @@ Signed release builds read the key from environment variables, so no secret live
 
 ```bash
 AB_KEYSTORE=/path/upload.jks AB_KEYSTORE_PASSWORD=... \
-  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=69 -PversionName=0.8.19
+  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=70 -PversionName=0.8.20
 ```
 
 Tests: `./gradlew :app:testDebugUnitTest :phone:testDebugUnitTest`.

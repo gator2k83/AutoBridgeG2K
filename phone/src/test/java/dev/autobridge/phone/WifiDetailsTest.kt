@@ -1,5 +1,7 @@
 package dev.autobridge.phone
 
+import dev.autobridge.Pairing
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

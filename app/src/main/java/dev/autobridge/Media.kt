@@ -21,7 +21,10 @@ import android.view.Surface
  * corrupts every frame after it. If decoding falls far behind, it skips to the next key frame instead
  * and asks the phone for one ([onNeedKeyFrame]).
  */
-class VideoDecoder(private val mime: String, private val width: Int, private val height: Int, private val onNeedKeyFrame: () -> Unit) {
+class VideoDecoder(private val mime: String, private val width: Int, private val height: Int,
+                   /** Keep decoding off-screen while the surface is gone (the driver display, see [detach]). */
+                   private val keepWhileHidden: Boolean = false,
+                   private val onNeedKeyFrame: () -> Unit) {
     private val hevc = mime == MediaFormat.MIMETYPE_VIDEO_HEVC
     private class Frame(val data: ByteArray, val timestampUs: Long, val config: Boolean)
 
@@ -34,13 +37,24 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
     private val freeInputs = ArrayDeque<Int>()
     private var waitForKeyFrame = true
     private var surface: Surface? = null  // the last one attached, to restart on after a decoder error
+    /** Where frames go while hidden ([keepWhileHidden]): read and dropped, so the decoder never waits for a screen. */
+    private var parking: android.media.ImageReader? = null
     /** A decoder ran on a screen, and whether it ever put a picture out: tells a failed H.265 from a hidden screen. */
     @Volatile var shown = false
         private set
     @Volatile var decoded = false
         private set
 
-    fun attach(surface: Surface) = handler.post { start(surface) }
+    fun attach(surface: Surface) = handler.post {
+        val c = codec
+        // Back from hiding: switch the running decoder to the new screen, so the picture continues at the next frame
+        // instead of waiting for a key frame (Android Auto sends the driver display's rarely, and can't be asked for one).
+        if (keepWhileHidden && c != null && this.surface == null) {
+            try { c.setOutputSurface(surface); this.surface = surface; return@post }
+            catch (e: RuntimeException) { Log.w(TAG, "decoder could not move to the new screen; restarting it", e) }
+        }
+        start(surface)
+    }
 
     private fun start(surface: Surface) {
         closeCodec()
@@ -76,10 +90,24 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
         config?.let { frames.addLast(Frame(it, 0, true)) }
     }
 
-    fun detach() = handler.post { closeCodec(); surface = null }
+    fun detach() = handler.post {
+        val c = codec
+        if (keepWhileHidden && c != null) {
+            try {
+                val p = parking ?: android.media.ImageReader.newInstance(width, height, android.graphics.ImageFormat.PRIVATE, 3).also { r ->
+                    r.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, handler)
+                    parking = r
+                }
+                c.setOutputSurface(p.surface)
+                surface = null
+                return@post
+            } catch (e: RuntimeException) { Log.w(TAG, "decoder could not keep running hidden", e) }
+        }
+        closeCodec(); surface = null
+    }
 
     /** Ends the decoder and its thread; the instance can't be used afterwards. */
-    fun release() = handler.post { closeCodec(); thread.quitSafely() }
+    fun release() = handler.post { closeCodec(); parking?.close(); parking = null; thread.quitSafely() }
 
     /** Called on the connection thread; only hands the frame over. */
     fun frame(data: ByteArray, timestampUs: Long) = handler.post {
