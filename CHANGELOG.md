@@ -3,6 +3,11 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.34-dev (November 28, 2026, Dev AutoBridge only, truck app only)
+- Truck bar (Sierra): range now sits in a gauge like the gear ring: the ring fills to the battery's charge with a white needle, the range in the middle and the battery's kWh (left / full) under it.
+- Truck bar: a trip gauge in the charge door's place, parked or driving: mi/kWh on a 0-4 ring with a needle, kWh used, and the trip's miles under it. Starts at 0 on a new trip. The charge door comes back only while it's open or the truck charges (tap either for settings, as before).
+- Truck bar: the power meter's zero (where regen turns into power) is always marked with a taller white bar.
+
 ## 0.8.33-dev (November 28, 2026, Dev AutoBridge only, truck app only)
 - Driver map card: trip efficiency shows in mi/kWh with one decimal, like GM's Current Trip (it was kWh/mi).
 

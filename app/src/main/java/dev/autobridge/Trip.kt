@@ -25,12 +25,13 @@ object Trip {
         else -> s.copy(parkedAt = 0L)
     }
 
-    /** "2.0 mi/kWh" like GM's Current Trip (or "3.2 km/kWh"); null for the first half mile, while the number still jumps around. */
-    fun efficiency(wh: Float, meters: Float, miles: Boolean): String? {
-        if (meters < 800f || wh <= 0f) return null
-        val per = meters / (if (miles) 1609.344f else 1000f) / (wh / 1000f)
-        return String.format(Locale.US, "%.1f %s/kWh", per, if (miles) "mi" else "km")
-    }
+    /** Miles (or km) per kWh; null for the first half mile, while the number still jumps around. */
+    fun perKwh(wh: Float, meters: Float, miles: Boolean): Float? =
+        if (meters < 800f || wh <= 0f) null else meters / (if (miles) 1609.344f else 1000f) / (wh / 1000f)
+
+    /** "2.0 mi/kWh" like GM's Current Trip (or "3.2 km/kWh"). */
+    fun efficiency(wh: Float, meters: Float, miles: Boolean): String? =
+        perKwh(wh, meters, miles)?.let { String.format(Locale.US, "%.1f %s/kWh", it, if (miles) "mi" else "km") }
 
     @Volatile var now = State()
         private set

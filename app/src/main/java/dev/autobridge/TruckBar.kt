@@ -109,7 +109,7 @@ object BarText {
 
 /**
  * The truck bar under Android Auto, laid out like a dashboard strip on black: a gear icon (with the
- * parking brake as red brackets), range, speed, a regen-to-power meter, the charge door (also the
+ * parking brake as red brackets), the range gauge, a regen-to-power meter, the trip gauge or the charge door (also the
  * hidden door to settings) and the battery ring with the truck.
  */
 class TruckBar(context: Context) : FrameLayout(context) {
@@ -122,8 +122,6 @@ class TruckBar(context: Context) : FrameLayout(context) {
     private val pad = (barH * 0.08f).roundToInt()
 
     private val gearIcon = GearIcon(context)
-    private val range = text(big, WHITE, true)
-    private val energy = text(small, WHITE)
     private val meterLeft = text(small * 1.1f, WHITE)
     private val meterCenter = text(small * 1.1f, WHITE)
     private val meterRight = text(small * 1.1f, WHITE)
@@ -135,6 +133,8 @@ class TruckBar(context: Context) : FrameLayout(context) {
     private val caption = text(small * 1.1f, WHITE)
     private val portIcon = PortIcon(context)
     private val batteryIcon = BatteryIcon(context)
+    private val rangeIcon = RangeIcon(context)
+    private val tripIcon = TripIcon(context)
     private val portBox = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
 
     init {
@@ -146,7 +146,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
             // No outline: the truck's own black screen edge frames it.
             addView(gearIcon, LinearLayout.LayoutParams(icon, icon))
             gap()
-            addView(column(Gravity.START, range, text(small * 1.1f, WHITE).apply { text = "Range" }, energy))
+            addView(rangeIcon, LinearLayout.LayoutParams(icon, icon))  // range in a ring, the battery's kWh under it
             // The port only while it's open: when hidden, the meter takes its room. Speed is inside the gear icon.
             gap()
             addView(LinearLayout(context).apply {
@@ -169,6 +169,8 @@ class TruckBar(context: Context) : FrameLayout(context) {
             addView(portBox.apply {
                 gap()
                 addView(portIcon.apply { setOnClickListener { onSettings?.invoke() } }, LinearLayout.LayoutParams(icon, icon))  // no ripple or hint: only the owner knows
+                // The trip gauge has the charge door's place, except while the door is open or the truck charges.
+                addView(tripIcon.apply { setOnClickListener { onSettings?.invoke() } }, LinearLayout.LayoutParams(icon, icon))
             })
             gap()
             addView(batteryIcon, LinearLayout.LayoutParams(icon, icon))
@@ -180,7 +182,9 @@ class TruckBar(context: Context) : FrameLayout(context) {
     fun show(t: Truck) {
         val b = BarText.of(t, Truck.localeMiles())
         gearIcon.set(b.gear, b.gearWord, b.brakeOn, b.mid.takeIf { b.showSpeed && it != "—" })
-        range.text = withUnit(b.range, b.rangeUnit); energy.text = b.energy
+        rangeIcon.set(b.range, b.rangeUnit, b.energy.replace(" / ", "/"), b.percent.toIntOrNull())
+        val miles = t.miles ?: Truck.localeMiles(); val trip = Trip.now; val meters = trip.meters(t.odometerKm)
+        tripIcon.set(Trip.perKwh(trip.wh, meters, miles), CardText.trip(meters, miles).removePrefix("Trip "), trip.wh, miles)
         meterLeft.text = b.meterLeft; meterCenter.text = b.meterCenter; meterRight.text = b.meterRight
         meter.from = b.meterFrom; meter.to = b.meterTo; meter.mark = b.meterMark; meter.gm = b.meterIcons
         meter.fill = if (b.meterTone == BarText.Tone.BAD) RED else GREEN; meter.invalidate()
@@ -200,7 +204,8 @@ class TruckBar(context: Context) : FrameLayout(context) {
         power.setTextColor(tone(b.powerTone)); caption.text = b.caption
         portIcon.set(if (b.charging && b.port == BarText.Port.PLUGGED) PortIcon.CHARGING else b.port.ordinal)
         batteryIcon.set(b.percent.toIntOrNull())
-        portBox.visibility = if (b.showPort) View.VISIBLE else View.GONE
+        portIcon.visibility = if (b.showPort) View.VISIBLE else View.GONE
+        tripIcon.visibility = if (b.showPort) View.GONE else View.VISIBLE
     }
 
     // ---- building blocks ----
@@ -220,10 +225,6 @@ class TruckBar(context: Context) : FrameLayout(context) {
         typeface = Fonts.of(context, if (bold) Fonts.MEDIUM else Fonts.REGULAR)  // GM's font, like the rest of AutoBridge
     }
 
-    private fun column(g: Int, vararg v: View) = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL; gravity = g or Gravity.CENTER_VERTICAL
-        v.forEachIndexed { i, view -> addView(view, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) topMargin = pad / 2 }) }
-    }
 
     private fun spread(l: View, c: View, r: View) = LinearLayout(context).apply {
         gravity = Gravity.BOTTOM
@@ -257,8 +258,11 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private fun drawGm(c: Canvas) {
             val h = height.toFloat(); val step = width.toFloat() / BARS; val bar = step * 0.55f
             p.style = Paint.Style.FILL
+            val zero = (BarText.METER_ZERO * BARS).roundToInt()
             for (i in 0 until BARS) {
                 val mid = (i + 0.5f) / BARS
+                // The crossover from regen to power: always white and taller, so zero is easy to find.
+                if (i == zero) { p.color = WHITE; c.drawRect(i * step + (step - bar * 1.3f) / 2, h * 0.12f, i * step + (step + bar * 1.3f) / 2, h * 0.92f, p); continue }
                 p.color = if (to > from && mid in from..to) fill else 0xFF2A2D31.toInt()
                 c.drawRect(i * step + (step - bar) / 2, h * 0.3f, i * step + (step + bar) / 2, h * 0.8f, p)
             }
@@ -320,6 +324,25 @@ class TruckBar(context: Context) : FrameLayout(context) {
         /** The black GM tile: gray outline, top-right corner cut. */
         protected fun tile(c: Canvas) {
             c.drawPath(TILE, fill(BLACK)); c.drawPath(TILE, line(OUTLINE, 3f))
+        }
+        /**
+         * The gauge style shared by range and trip: a 270-degree ring filled to [f] (0..1) in [color], an inner circle
+         * with ticks, and a white needle across both at [f].
+         */
+        protected fun gauge(c: Canvas, f: Float?, color: Int) {
+            val ring = RectF(30f, 30f, 290f, 290f)
+            c.drawArc(ring, 135f, 270f, false, line(0x1FF4F7FA, 11f))
+            val v = f?.coerceIn(0f, 1f)
+            if (v != null && v > 0f) c.drawArc(ring, 135f, 270f * v, false, line(color, 11f))
+            c.drawCircle(160f, 160f, 100f, line(0x2EF4F7FA, 2f))
+            for (i in 0..8) {
+                val a = Math.toRadians(135.0 + 270.0 * i / 8); val l = if (i % 2 == 0) 16f else 9f
+                c.drawLine(160f + 100f * kotlin.math.cos(a).toFloat(), 160f + 100f * kotlin.math.sin(a).toFloat(),
+                    160f + (100f - l) * kotlin.math.cos(a).toFloat(), 160f + (100f - l) * kotlin.math.sin(a).toFloat(), line(0xFF9AA0A6.toInt(), if (i % 2 == 0) 4f else 2.5f))
+            }
+            val a = Math.toRadians(135.0 + 270.0 * (v ?: 0f))
+            c.drawLine(160f + 90f * kotlin.math.cos(a).toFloat(), 160f + 90f * kotlin.math.sin(a).toFloat(),
+                160f + 142f * kotlin.math.cos(a).toFloat(), 160f + 142f * kotlin.math.sin(a).toFloat(), line(WHITE, 9f))
         }
         private val box = RectF()  // reused: the charge door redraws ~16 times a second for hours
         protected fun rr(c: Canvas, l: Float, t: Float, r: Float, b: Float, rad: Float, paint: Paint) { box.set(l, t, r, b); c.drawRoundRect(box, rad, rad, paint) }
@@ -422,6 +445,39 @@ class TruckBar(context: Context) : FrameLayout(context) {
     }
 
     /** The white Sierra in a 270° ring that fills with the charge; amber at 30% or less, red at 15% or less. */
+    /** Range in a ring filled to the battery's charge (no % here: the battery ring has it), the battery's kWh under it. */
+    private class RangeIcon(c: Context) : Icon(c) {
+        private var range = ""; private var unit = ""; private var kwh = ""; private var pct: Int? = null
+        fun set(r: String, u: String, e: String, p: Int?) {
+            if (r == range && u == unit && e == kwh && p == pct) return
+            range = r; unit = u; kwh = e; pct = p; contentDescription = "Range $r $u, battery $e"; invalidate()
+        }
+        override fun draw320(c: Canvas) {
+            val v = pct
+            gauge(c, v?.div(100f), if (v != null && v <= 15) LOW else if (v != null && v <= 30) AMBER else MINT)
+            word(c, range, 180f, if (range.length > 3) 82f else 96f, WHITE, bold = true)
+            word(c, unit, 226f, 40f, MUTED)
+            word(c, kwh, 306f, 38f, WHITE)
+        }
+    }
+
+    /** This trip (Trip): mi/kWh in a ring (0 to 4), kWh used under it, the trip's distance below. In the charge door's place. */
+    private class TripIcon(c: Context) : Icon(c) {
+        private var per: Float? = null; private var dist = ""; private var wh = 0f; private var miles = true
+        fun set(p: Float?, d: String, w: Float, m: Boolean) {
+            if (p == per && d == dist && (w / 100).toInt() == (wh / 100).toInt() && m == miles) return
+            per = p; dist = d; wh = w; miles = m; contentDescription = "Trip $d, ${"%.1f".format(p ?: 0f)} ${if (m) "miles" else "kilometres"} per kilowatt hour"; invalidate()
+        }
+        override fun draw320(c: Canvas) {
+            gauge(c, per?.div(SCALE), MINT)
+            word(c, String.format(java.util.Locale.US, "%.1f", per ?: 0f), 170f, 92f, WHITE, bold = true)
+            word(c, if (miles) "mi/kWh" else "km/kWh", 212f, 34f, MUTED)
+            word(c, String.format(java.util.Locale.US, "%.1f kWh", wh / 1000f), 252f, 32f, MUTED)
+            word(c, dist, 306f, 40f, WHITE, bold = true)
+        }
+        companion object { const val SCALE = 4f }  // the ring's top: 4 mi/kWh (the Sierra does about 2)
+    }
+
     private class BatteryIcon(c: Context) : Icon(c) {
         private var pct: Int? = -1
         private val truck = android.graphics.BitmapFactory.decodeResource(c.resources, R.drawable.sierra_truck)
