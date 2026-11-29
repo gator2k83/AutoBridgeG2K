@@ -77,7 +77,7 @@ class SettingsPanel(
         visibility = GONE
         if (silverado) buildGm() else buildSierra()
         addView(eqPanel, LayoutParams(-1, -1))  // on top of the settings page when open
-        eqPanel.onClosed = { settingsPage.visibility = VISIBLE; refresh() }  // the Equalizer light follows the EQ switch
+        eqPanel.onClosed = { settingsPage.visibility = VISIBLE; refresh(); if (!silverado) onEq(false) }  // the Equalizer light follows the EQ switch
     }
 
     private fun buildSierra() {
@@ -284,7 +284,10 @@ class SettingsPanel(
     }
 
     /** The settings page under the EQ isn't drawn: its charging sweep would otherwise redraw 25 times a second unseen. */
-    private fun openEqPage() { eqPanel.open(); settingsPage.visibility = INVISIBLE }
+    private fun openEqPage() { eqPanel.open(); settingsPage.visibility = INVISIBLE; if (!silverado) onEq(true) }
+
+    /** Sierra only: the EQ opened or closed, so MainActivity can keep the truck bar showing under it. */
+    var onEq: (open: Boolean) -> Unit = {}
 
     /** The page closed (the start screen underneath starts drawing again). */
     var onClosed = {}

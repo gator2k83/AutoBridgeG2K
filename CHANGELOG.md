@@ -11,6 +11,7 @@ The truck app comes from the Play Store test. The phone app is on the [Releases]
 - The pairing code shows as dots on Settings; press and hold it in Park to see it.
 - Start screen: says "Truck hotspot not set" (with what to do) when the truck has no hotspot details, instead of waiting on Bluetooth; a repeated status line shows once; draws far less often, and not at all under Settings or the Equalizer.
 - Silverado EV: the truck bar is always off; the Android Auto size is read aloud after a change.
+- Equalizer (Sierra): each column has a thin peak line that jumps to its loudest point, holds 1.5 s, then drifts down. A new button next to EQ On picks the lights' colours: Classic (green, yellow, red), Rainbow (bass red to treble violet), Red or Ice; it's remembered. Classic now has 3 red lights at the top (10 green, 5 yellow, 3 red), and the truck bar stays showing under the Equalizer. Silverado unchanged.
 - One shared copy of the pairing code check for the truck and phone apps (no change for the phone app; 0.8.9 still works).
 
 ## 0.8.19 (November 28, 2026, truck app only)

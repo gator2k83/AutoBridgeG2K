@@ -28,6 +28,10 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     private val adjustClick = { if (!driving()) { s.eqAdjust = !s.eqAdjust; refresh() } }
     private val power: View = if (gm) Gm.item(context, k, Gm.Icon.POWER, "EQ On", 40f, 92, powerClick) else icon(SettingsPanel.Glyph.EQ, onClick = powerClick)
     private val adjust: View = if (gm) Gm.item(context, k, Gm.Icon.PENCIL, "Adjust", 40f, 92, adjustClick) else icon(SettingsPanel.Glyph.EDIT, onClick = adjustClick)
+    // Sierra: the lights' colours, one tap to the next (Classic, Rainbow, Red, Ice).
+    private val colors = Lamp.button(context, k, COLORS[s.eqColors % COLORS.size], 24f, 18f) {
+        s.eqColors = (s.eqColors + 1) % COLORS.size; bands.colors = s.eqColors; refresh()
+    }
     private val aa: View = if (gm) Gm.item(context, k, Gm.Icon.AA, "Android Auto", 40f, 92) { toAndroidAuto() } else icon(SettingsPanel.Glyph.AA, momentary = true) { toAndroidAuto() }
     private val hint = text(26f, MUTED)
     private val slots: List<View> = (1..SLOTS).map { n ->
@@ -40,6 +44,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         setBackgroundColor(BLACK)
         isClickable = true
         visibility = GONE
+        bands.colors = if (gm) 0 else s.eqColors
         if (gm) buildGm() else buildSierra()
     }
 
@@ -90,6 +95,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 // Icons only: EQ on/off, the pencil (shows or hides the fader caps in Park; while driving they're
                 // always hidden), Android Auto, then the gear back to settings.
+                addView(colors.apply { minWidth = 0 }, LinearLayout.LayoutParams(px(190), px(110)).apply { marginEnd = px(22) })
                 addView(power, LinearLayout.LayoutParams(px(150), px(110)))
                 addView(adjust, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
                 addView(aa, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
@@ -165,6 +171,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
             else (b as TextView).setTextColor(if (empty) MUTED else WHITE)
             b.contentDescription = "Custom $n, " + if (empty) "empty (flat). Press and hold to save the current curve here." else "saved. Press and hold to save the current curve here instead."
         }
+        colors.text = COLORS[s.eqColors % COLORS.size]; colors.contentDescription = "Light colours: ${colors.text}. Tap for the next."
         Lamp.lit(power, eq.enabled); power.contentDescription = "Equalizer ${if (eq.enabled) "on" else "off"}"
         val running = BridgeService.instance?.video != null  // Android Auto's badge: blue while it runs, grey when not
         ((aa as? FrameLayout)?.getChildAt(0) as? SettingsPanel.GlyphView)?.running = running
@@ -306,6 +313,12 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
 
         /** What each column shows; jumps up with the music and falls back slowly, like a stereo's lights. */
         private val shown = FloatArray(Equalizer.BANDS.size)
+        /** Sierra: each column's peak line, held [PEAK_HOLD_MS] at the loudest point, then drifting down; and when it was set. */
+        private val peak = FloatArray(Equalizer.BANDS.size)
+        private val peakAt = LongArray(Equalizer.BANDS.size)
+        /** The lights' colours ([COLORS]); always Classic on the Silverado. */
+        var colors = 0
+            set(v) { field = v; invalidate() }
         private val seg = RectF(); private val halo = RectF()
         private val tick = Runnable { invalidate() }
         // Made once, not 30 times a second: the meter redraws the whole view.
@@ -324,20 +337,43 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 val target = heard?.get(i) ?: 0f
                 shown[i] = if (target > shown[i]) target else shown[i] * 0.88f
                 val lit = (shown[i] * SEGMENTS).roundToInt()
+                val now = android.os.SystemClock.uptimeMillis()
+                if (shown[i] >= peak[i]) { peak[i] = shown[i]; peakAt[i] = now }
+                else if (now - peakAt[i] > PEAK_HOLD_MS) peak[i] = maxOf(shown[i], peak[i] - 0.012f)
                 for (n in 0 until SEGMENTS) {
                     seg.set(x(i) - half, bottom - (n + 1) * segH + 4 * k, x(i) + half, bottom - n * segH - 4 * k)
                     if (n >= lit) { p.color = LED_OFF; c.drawRoundRect(seg, 3 * k, 3 * k, p); continue }
-                    val led = when { n < SEGMENTS * 0.6f -> LED_GREEN; n < SEGMENTS * 0.85f -> LED_YELLOW; else -> LED_RED }
+                    // Sierra: 10 green, 5 yellow, 3 red (the owner's split); the Silverado keeps 11, 5, 2.
+                    val led = color(i, n)
                     val a = if (dim) 0x33 else 0x66  // the owner's level: softer than full; EQ off dims them further
                     halo.set(seg.left - 5 * k, seg.top - 5 * k, seg.right + 5 * k, seg.bottom + 5 * k)
                     p.color = (led and 0xFFFFFF) or ((a / 5) shl 24); c.drawRoundRect(halo, 8 * k, 8 * k, p)  // soft glow
                     p.color = (led and 0xFFFFFF) or (a shl 24); c.drawRoundRect(seg, 3 * k, 3 * k, p)
+                }
+                // Sierra: a thin line at the column's peak, in the colour of the light it sits on.
+                val pk = (peak[i] * SEGMENTS).roundToInt()
+                if (!gm && pk > 0) {
+                    val y = bottom - pk * segH + 4 * k
+                    seg.set(x(i) - half, y - 3 * k, x(i) + half, y + 1 * k)
+                    p.color = (color(i, pk - 1) and 0xFFFFFF) or ((if (dim) 0x66 else 0xDD) shl 24); c.drawRect(seg, p)
                 }
             }
             removeCallbacks(tick)
             // ~30 fps while lights move; 4 a second when no music plays and all are dark (just watching for music to start).
             val idle = heard == null && shown.all { it < 0.01f }
             if (eq.metering) postDelayed(tick, if (idle) 250L else 33L)  // only while the EQ page is open; one pending redraw, never a pile-up
+        }
+
+        /** Light [n] (0 at the bottom) of column [i] in the chosen colours. */
+        private fun color(i: Int, n: Int): Int = when (colors) {
+            1 -> android.graphics.Color.HSVToColor(floatArrayOf(270f * i / (gains.size - 1), 0.85f, 1f))  // bass red to treble violet
+            2 -> LED_RED
+            3 -> LED_ICE
+            else -> {
+                // Sierra: 10 green, 5 yellow, 3 red (the owner's split); the Silverado keeps 11, 5, 2.
+                val reds = if (gm) 2 else 3
+                when { n >= SEGMENTS - reds -> LED_RED; n >= SEGMENTS - reds - 5 -> LED_YELLOW; else -> LED_GREEN }
+            }
         }
 
         // The knob (design C, "Ribbed"): a black fader cap with fine vertical ribs that catch the light only at their
@@ -397,6 +433,9 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         const val LED_YELLOW = 0xFFFFD21A.toInt()
         const val LED_RED = 0xFFFF2B3C.toInt()
         const val LED_OFF = 0xFF151816.toInt()
+        const val LED_ICE = 0xFF7FD8FF.toInt()
+        val COLORS = arrayOf("Classic", "Rainbow", "Red", "Ice")
+        const val PEAK_HOLD_MS = 1500L
         private val GRID = floatArrayOf(12f, 6f, 0f, -6f, -12f)  // dB lines
         private val GRID_TEXT = arrayOf("+12", "+6", "0", "-6", "-12")
         private val GM_SCALE = arrayOf("+12", "0", "−12")

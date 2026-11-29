@@ -61,6 +61,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             onRetry = { BridgeService.instance?.retry() ?: show("AutoBridge isn't running yet") })
         panel.covered = { settingsPanel.visibility == View.VISIBLE }
         settingsPanel.onClosed = { panel.uncovered() }
+        // Sierra: the EQ stops at the truck bar's top, so the bar stays live under it (the settings page still covers it).
+        settingsPanel.onEq = { open ->
+            (settingsPanel.layoutParams as FrameLayout.LayoutParams).bottomMargin = if (open && truckBar.visibility == View.VISIBLE) truckBar.height else 0
+            settingsPanel.requestLayout()
+        }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
