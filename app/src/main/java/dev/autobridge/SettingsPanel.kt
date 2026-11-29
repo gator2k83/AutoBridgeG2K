@@ -138,7 +138,8 @@ class SettingsPanel(
         }
         addView(settingsPage.apply {
             setPadding(px(64), px(70), px(64), px(40))
-            addView(hero, LinearLayout.LayoutParams(px(820), -1))
+            // Scrolls on shorter screens (Silverado EV), so Edit and the pairing code are never cut off.
+            addView(ScrollView(context).apply { isFillViewport = true; addView(hero) }, LinearLayout.LayoutParams(px(820), -1))
             addView(ScrollView(context).apply { isFillViewport = true; addView(right) }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(56) })
         }, LayoutParams(-1, -1))
         addView(eqPanel, LayoutParams(-1, -1))  // on top of the settings page when open
