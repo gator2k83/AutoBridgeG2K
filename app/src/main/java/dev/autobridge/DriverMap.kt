@@ -117,36 +117,6 @@ object DriverMap {
 
     private fun surfaceIs(s: Surface?) { surface = s; onSurface?.invoke() }
 
-    /** GM's map page's surface, as the Templates Host last gave it: its size and the part GM keeps clear of its gauges. */
-    @Volatile var clusterSize: android.graphics.Point? = null
-        private set
-    @Volatile var clusterStable: android.graphics.Rect? = null
-        private set
-
-    /**
-     * Android Auto's driver map drawn into GM's own map page (ClusterNavService's cluster session). GM shows and hides
-     * the page itself, so the map is there again whenever the driver switches back to it.
-     */
-    val clusterSurface = object : androidx.car.app.SurfaceCallback {
-        override fun onSurfaceAvailable(c: androidx.car.app.SurfaceContainer) {
-            Log.i(TAG, "driver map: GM's map page surface ${c.width}x${c.height} at ${c.dpi} dpi")
-            clusterSize = android.graphics.Point(c.width, c.height)
-            surfaceIs(c.surface)
-        }
-        override fun onSurfaceDestroyed(c: androidx.car.app.SurfaceContainer) { Log.i(TAG, "driver map: GM's map page surface gone"); surfaceIs(null) }
-        override fun onVisibleAreaChanged(r: android.graphics.Rect) { Log.i(TAG, "driver map: GM's map page visible area $r") }
-        override fun onStableAreaChanged(r: android.graphics.Rect) { Log.i(TAG, "driver map: GM's map page stable area $r"); clusterStable = r }
-    }
-
-    /** The video for GM's map page: its size, with the insets GM's stable area leaves (left, top, right, bottom) in video pixels. */
-    fun offerCluster(size: android.graphics.Point, stable: android.graphics.Rect?): IntArray {
-        val v = config(size.x, size.y)
-        val r = stable ?: android.graphics.Rect(0, 0, size.x, size.y)
-        fun sx(px: Int) = (px.toFloat() * v.contentW / size.x).toInt()
-        fun sy(px: Int) = (px.toFloat() * v.contentH / size.y).toInt()
-        return v.toArray() + intArrayOf(sx(r.left), sy(r.top), sx(size.x - r.right), sy(size.y - r.bottom))
-    }
-
     /** GM's turn arrows (ClusterNavService) on or off; off while the map has the driver display. */
     fun setTurnArrows(context: Context, on: Boolean) {
         context.packageManager.setComponentEnabledSetting(ComponentName(context, ClusterNavService::class.java),
@@ -219,7 +189,8 @@ object DriverMap {
 
         override fun surfaceCreated(holder: SurfaceHolder) = surfaceIs(holder.surface)
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-        override fun surfaceDestroyed(holder: SurfaceHolder) = surfaceIs(null)
+        // A screen being replaced (a tap on the range) must not take the new screen's surface away when it goes.
+        override fun surfaceDestroyed(holder: SurfaceHolder) { if (screen?.get() === this) surfaceIs(null) }
 
         // Logged so a sent log shows what GM does to this screen when the driver switches its pages.
         override fun onStart() { super.onStart(); Log.i(TAG, "driver map: screen shown") }

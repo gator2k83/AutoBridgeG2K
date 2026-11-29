@@ -90,15 +90,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         })
         root.setOnTouchListener(::onTouch)
         askPermissionsThenStart()
-        if (intent?.action == TOGGLE_EQ) settingsPanel.openEq()
-    }
-
-    companion object { const val TOGGLE_EQ = "dev.autobridge.TOGGLE_EQ" }
-
-    /** The music button held on the steering wheel (NowPlaying): Android Auto <-> Equalizer. */
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        if (intent.action == TOGGLE_EQ) settingsPanel.toggleEq()
     }
 
     override fun onResume() {

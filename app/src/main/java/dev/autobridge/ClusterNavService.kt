@@ -3,11 +3,9 @@ package dev.autobridge
 import android.content.Intent
 import android.util.Log
 import androidx.car.app.CarAppService
-import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.Session
-import androidx.car.app.SessionInfo
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
@@ -34,21 +32,15 @@ class ClusterNavService : CarAppService() {
     override fun createHostValidator(): HostValidator =
         HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
 
-    override fun onCreateSession(): Session = ClusterSession(false)
-    override fun onCreateSession(sessionInfo: SessionInfo): Session = ClusterSession(sessionInfo.displayType == SessionInfo.DISPLAY_TYPE_CLUSTER)
+    override fun onCreateSession(): Session = ClusterSession()
 }
 
-/** [cluster]: the session for GM's driver display, whose map page is ours to draw (DriverMap) when the driver map is on. */
-private class ClusterSession(private val cluster: Boolean) : Session() {
+private class ClusterSession : Session() {
     private var nav: NavigationManager? = null
     private var navigating = false
     private var stoppedByHost = false  // another navigation app took over; stay out until this route ends
 
     override fun onCreateScreen(intent: Intent): Screen {
-        // GM shows this surface on its own map page and keeps it there through page switches: Android Auto's driver map goes in it.
-        if (cluster && Settings(carContext).driverMap)
-            runCatching { carContext.getCarService(AppManager::class.java).setSurfaceCallback(DriverMap.clusterSurface) }
-                .onFailure { Log.e(TAG, "driver map: no surface from GM's map page: $it") }
         if (ClusterNav.sink != null) return Info(carContext)  // a second session (another display) stays passive
         val nm = runCatching { carContext.getCarService(NavigationManager::class.java) }
             .onFailure { Log.e(TAG, "cluster: no NavigationManager: $it") }.getOrNull() ?: return Info(carContext)

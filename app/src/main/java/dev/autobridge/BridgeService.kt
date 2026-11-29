@@ -117,9 +117,9 @@ class BridgeService : Service() {
         instance = this
         Logs.startCapture(this)
         Trip.load(this)
-        // The driver map now draws into GM's map page through ClusterNavService, which earlier versions switched off.
-        if (packageManager.getComponentEnabledSetting(android.content.ComponentName(this, ClusterNavService::class.java)) ==
-            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) DriverMap.setTurnArrows(this, true)
+        // GM's turn arrows stay off while the driver map has the driver display (0.8.35-dev had switched them back on).
+        if (Settings(this).driverMap && packageManager.getComponentEnabledSetting(android.content.ComponentName(this, ClusterNavService::class.java)) !=
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) DriverMap.setTurnArrows(this, false)
         Settings(this).let { s -> Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled }
         audio = AudioOut(getSystemService(AudioManager::class.java)) { say("The car took the speakers (another audio source started)") }
         // At boot only connectedDevice is allowed; the screen upgrades to media + mic when it opens.
@@ -455,14 +455,14 @@ class BridgeService : Service() {
             main.post { handle.takeIf { it != 0L }?.let { h -> Native.videoFocus(h, true) } }
         }.also { d -> surface?.let { d.attach(it) } }
         val driver = if (prefs.driverMap) DriverMap.find(this) else null
-        // GM's map page surface when the Templates Host has given it (it keeps the map through GM's page switches), else the display's size.
-        val driverCfg = driver?.let { DriverMap.clusterSize?.let { s -> DriverMap.offerCluster(s, DriverMap.clusterStable) } ?: DriverMap.offer(it.w, it.h) }
+        val driverCfg = driver?.let { DriverMap.offer(it.w, it.h) }
         if (driver != null) {
             driverDecoder = VideoDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720, keepWhileHidden = true) {
                 main.post { handle.takeIf { it != 0L }?.let { h -> Native.driverFocus(h) } }
             }
             DriverMap.onSurface = ::driverSurfaceChanged
-            driverSurfaceChanged()  // GM's map page surface may already be there
+            driverSurfaceChanged()  // the screen may still be up from the last session
+            DriverMap.open(this, driver)
         }
         audio.holdFocus()
         NowPlaying.connected(this)
@@ -514,6 +514,17 @@ class BridgeService : Service() {
         val s = DriverMap.surface
         if (s != null) d.attach(s) else d.detach()
         if (s != null) handle.takeIf { it != 0L }?.let { Native.driverFocus(it) }  // a key frame for the new surface
+    }
+
+    /**
+     * The driver map back in front on the driver display (a tap on the truck bar's range gauge): GM's page switches
+     * put its own pages over it and never bring it back. Main thread.
+     */
+    fun showDriverMap() {
+        if (driverDecoder == null) return say("The driver map shows once Android Auto is connected (Settings, Driver map on)")
+        val d = DriverMap.find(this) ?: return say("No driver display found")
+        Log.i(TAG, "driver map: brought back by a tap on the range")
+        DriverMap.close(); DriverMap.open(this, d)
     }
 
     fun key(code: Int) { handle.takeIf { it != 0L }?.let { Native.key(it, code) } }

@@ -50,7 +50,7 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
         // Back from hiding: switch the running decoder to the new screen, so the picture continues at the next frame
         // instead of waiting for a key frame (Android Auto sends the driver display's rarely, and can't be asked for one).
         if (keepWhileHidden && c != null && this.surface == null) {
-            try { c.setOutputSurface(surface); c.setVideoScalingMode(SCALING); this.surface = surface; return@post }
+            try { c.setOutputSurface(surface); this.surface = surface; return@post }
             catch (e: RuntimeException) { Log.w(TAG, "decoder could not move to the new screen; restarting it", e) }
         }
         start(surface)
@@ -76,8 +76,6 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
                 val format = MediaFormat.createVideoFormat(mime, width, height)
                 format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
                 configure(format, surface, null, 0)
-                // The driver display's surface is GM's map page: fill it, cropping the video's margins off its edges.
-                if (keepWhileHidden) setVideoScalingMode(SCALING)
                 start()
             }
             shown = true
@@ -156,7 +154,6 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
 
     companion object {
         private const val MAX_BACKLOG = 30
-        private const val SCALING = MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
 
         /** NAL unit types in an Annex-B buffer (00 00 01 / 00 00 00 01 start codes). H.265 keeps the type in bits 1-6. */
         fun nalTypes(d: ByteArray, hevc: Boolean = false): List<Int> {

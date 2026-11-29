@@ -134,10 +134,12 @@ class SettingsPanel(
                 toggle("Truck bar", "Battery, range, speed and power under Android Auto", { s.barEnabled }) { s.barEnabled = it },
                 toggle("Status bar", "Time, phone and alerts at the top. Off gives Android Auto the space", { s.statusBarShown }) { s.statusBarShown = it },
                 toggle("HD picture", "1440p (H.265), drops to 1080p by itself", { s.hevcEnabled }) { s.hevcEnabled = it },
-                toggle("Driver map", "Android Auto's map on GM's map page of the driver display", { s.driverMap }) {
+                toggle("Driver map", "Android Auto's map on the driver display, instead of GM's turn arrows", { s.driverMap }) {
                     s.driverMap = it
-                    // GM sets up its map page for AutoBridge when the screen starts up.
-                    toast("Driver map ${if (it) "on" else "off"}. Once, while parked: hold End Call about 30 s to restart the truck's screen.")
+                    DriverMap.setTurnArrows(context, !it)
+                    // GM picks which app owns the driver display when the screen starts up.
+                    toast(if (it) "Driver map on. Once, while parked: hold End Call about 30 s to restart the truck's screen."
+                          else "Driver map off. GM's turn arrows come back after the truck's screen restarts.")
                 }))
             // Android Auto's density, kept separately for each truck bar / status bar combination.
             addView(row(text(40f).apply { text = "Android Auto size" }, sizeDetail,
@@ -294,9 +296,6 @@ class SettingsPanel(
 
     /** Straight to the equalizer (press and hold on the floating gear); its gear and Android Auto buttons work as usual. */
     fun openEq() { open(); openEqPage() }
-
-    /** The Equalizer if it's closed, else straight back to Android Auto (closing settings too). */
-    fun toggleEq() { if (eqPanel.visibility == VISIBLE) { eqPanel.close(); close() } else openEq() }
 
     /** The settings that change Android Auto's shape; a tile tapped on and back off changes nothing. */
     private fun shape() = listOf<Any>(s.barEnabled, s.statusBarShown, s.hevcEnabled, s.aaDpi, s.aaHidden, s.driverMap)

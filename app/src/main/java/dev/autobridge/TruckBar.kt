@@ -146,7 +146,8 @@ class TruckBar(context: Context) : FrameLayout(context) {
             // No outline: the truck's own black screen edge frames it.
             addView(gearIcon, LinearLayout.LayoutParams(icon, icon))
             gap()
-            addView(rangeIcon, LinearLayout.LayoutParams(icon, icon))  // range in a ring, the battery's kWh under it
+            // Range in a ring, the battery's kWh under it; a tap brings the driver map back after GM's page switches.
+            addView(rangeIcon.apply { setOnClickListener { BridgeService.instance?.showDriverMap() } }, LinearLayout.LayoutParams(icon, icon))
             // The port only while it's open: when hidden, the meter takes its room. Speed is inside the gear icon.
             gap()
             addView(LinearLayout(context).apply {
