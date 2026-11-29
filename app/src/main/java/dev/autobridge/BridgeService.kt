@@ -323,7 +323,10 @@ class BridgeService : Service() {
             so.soTimeout = 5000
             val nonce = Pairing.nonce()
             so.getOutputStream().apply { write(nonce); flush() }
-            val (body, signed) = Pairing.checkSetup(code, nonce, so.getInputStream().readBytes().decodeToString())
+            // At most 1 KB (a real answer is under 250 bytes): a device on the hotspot that never stops sending can't fill memory.
+            val buf = ByteArray(1024); var n = 0; val input = so.getInputStream()
+            while (n < buf.size) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+            val (body, signed) = Pairing.checkSetup(code, nonce, buf.decodeToString(0, n))
             (signed || !signedOnly).also { if (it) replies[so] = body }
         }
         val pool = java.util.concurrent.Executors.newFixedThreadPool(64)
