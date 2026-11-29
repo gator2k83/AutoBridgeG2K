@@ -256,16 +256,16 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
             p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * k; p.color = 0x24FFFFFF
             c.drawLine(left, y(0f), right, y(0f), p)
             p.style = Paint.Style.FILL; p.color = Gm.DIM; p.textSize = 26f * k; p.textAlign = Paint.Align.RIGHT
-            for ((t, db) in listOf("+12" to 12f, "0" to 0f, "−12" to -12f)) c.drawText(t, left - 24f * k, y(db) + 9f * k, p)
+            for (n in GM_SCALE.indices) c.drawText(GM_SCALE[n], left - 24f * k, y(GM_SCALE_DB[n]) + 9f * k, p)
             for (i in gains.indices) { p.color = 0x38FFFFFF; c.drawRect(x(i) - 1f * k, top, x(i) + 1f * k, bottom, p) }
             val heard = levels()
             val half = 36f * k
-            val a = if (dim) 0.45f else 1f
+            val shader = if (dim) glowDim else glowOn
             for (i in gains.indices) {
                 val h = (bottom - top) * shown[i]
                 if (h < 1f) continue
-                p.shader = android.graphics.LinearGradient(0f, bottom, 0f, bottom - h,
-                    intArrayOf(0x003D8BFF, ((0x55 * a).toInt() shl 24) or 0x3D8BFF, ((0x88 * a).toInt() shl 24) or 0x8FC0FF), floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                glowAt.setScale(1f, -h); glowAt.postTranslate(0f, bottom); shader.setLocalMatrix(glowAt)  // 0..1 stretched over this bar
+                p.shader = shader
                 c.drawRoundRect(x(i) - half, bottom - h, x(i) + half, bottom, 8f * k, 8f * k, p)
                 p.shader = null
             }
@@ -283,6 +283,12 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 p.color = WHITE; p.textSize = 34f * k; c.drawText(valueText[i], cx, top - 40f * k, p)
             }
         }
+
+        // Made once, not per bar per frame: a 0..1 gradient, moved and stretched over each bar.
+        private fun glow(a: Float) = android.graphics.LinearGradient(0f, 0f, 0f, 1f,
+            intArrayOf(0x003D8BFF, ((0x55 * a).toInt() shl 24) or 0x3D8BFF, ((0x88 * a).toInt() shl 24) or 0x8FC0FF), floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        private val glowOn = glow(1f); private val glowDim = glow(0.45f)
+        private val glowAt = android.graphics.Matrix()
 
         /** Updates [shown] from what the speakers play: jumps up with the music, falls back slowly. Null: nothing playing. */
         private fun levels(): FloatArray? {
@@ -393,5 +399,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         const val LED_OFF = 0xFF151816.toInt()
         private val GRID = floatArrayOf(12f, 6f, 0f, -6f, -12f)  // dB lines
         private val GRID_TEXT = arrayOf("+12", "+6", "0", "-6", "-12")
+        private val GM_SCALE = arrayOf("+12", "0", "−12")
+        private val GM_SCALE_DB = floatArrayOf(12f, 0f, -12f)
     }
 }

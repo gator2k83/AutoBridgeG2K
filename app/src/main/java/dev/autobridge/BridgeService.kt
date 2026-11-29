@@ -717,10 +717,8 @@ class Settings(private val context: Context) {
         fun wide(c: Context) = c.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
         /** A Silverado EV gets GM's Chevrolet look ([Gm]); a Sierra keeps the black, red-lamp one. GM's make decides;
          *  a wide screen (only the Silverado EV's) settles it while the car service hasn't answered. */
-        fun silverado(c: Context): Boolean {
-            val make = BridgeService.instance?.carInfo?.get(0) ?: ""
-            return make.contains("chev", ignoreCase = true) || (!make.contains("gmc", ignoreCase = true) && wide(c))
-        }
+        fun silverado(c: Context) = silverado(BridgeService.instance?.carInfo?.get(0) ?: "", wide(c))
+        fun silverado(make: String, wide: Boolean) = make.contains("chev", ignoreCase = true) || (!make.contains("gmc", ignoreCase = true) && wide)
         // Android Auto's session_configuration bits (ServiceDiscoveryResponse field 13)
         const val HIDE_CLOCK = 1
         const val HIDE_SIGNAL = 2
@@ -752,7 +750,8 @@ class Settings(private val context: Context) {
     /** The truck bar under Android Auto (settings page). */
     // commit(), not apply(): changing these restarts the process right after (SettingsPanel), which would lose a pending write.
     // Off by default on a wide screen (Silverado EV): GM's own bar already takes the bottom there.
-    var barEnabled: Boolean get() = p.getBoolean("bar", !wide); set(v) { p.edit().putBoolean("bar", v).commit() }
+    // Always off on a Silverado: GM's own bar is there, and its page has no switch (an old saved "on" can't stick).
+    var barEnabled: Boolean get() = !silverado(context) && p.getBoolean("bar", !wide); set(v) { p.edit().putBoolean("bar", v).commit() }
     /** The truck's own status bar at the top (settings page); off gives Android Auto that space too. */
     var statusBarShown: Boolean get() = p.getBoolean("statusBar", true); set(v) { p.edit().putBoolean("statusBar", v).commit() }
     /** Offer the sharper H.265 1440p picture (settings page); off forces the proven 1080p. */

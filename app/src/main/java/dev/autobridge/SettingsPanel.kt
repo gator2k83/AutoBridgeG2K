@@ -42,7 +42,18 @@ class SettingsPanel(
     private val phone = fact()
     private val version = sysValue(); private val picture = sysValue(); private val sound = sysValue()
     /** Typed once into AutoBridge Phone: proves to each side it's talking to the other, not someone else on the hotspot. */
-    private val pairing = sysValue().apply { typeface = Typeface.MONOSPACE; text = s.pairCode }
+    private val pairing = sysValue().apply {
+        typeface = Typeface.MONOSPACE; text = masked(s.pairCode)
+        contentDescription = "Pairing code, hidden. Press and hold in Park to show it"
+        // The code proves the truck and phone to each other: hidden in photos and screenshots, shown only while held in Park.
+        setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> if (BridgeService.instance?.moving == false) text = s.pairCode else toast("Park the truck to see the pairing code")
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { text = masked(s.pairCode); v.performClick() }
+            }
+            true
+        }
+    }
     private lateinit var eqButton: View
     private lateinit var aaGlyph: GlyphView
     private val hotspot = text(30f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -207,7 +218,7 @@ class SettingsPanel(
                 Gm.item(context, k, Gm.Icon.TRASH, "Forget", 36f, 72) { confirmForget() },
             ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
             addView(gap(18))
-            addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Pairing code, for AutoBridge Phone" })
+            addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Pairing code, for AutoBridge Phone · hold to show" })
             addView(pairing.size(78f).apply { typeface = Fonts.of(context, Fonts.MEDIUM); letterSpacing = 0.14f })
             addView(gap(18))
             for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound)) {
@@ -332,6 +343,7 @@ class SettingsPanel(
         if (silverado) {
             gmSize.text = if (s.aaDpi > 0) "$dpi" else "Auto $dpi"
             gmLayout.text = if (w != null && h != null) Display.layout(w, h, dpi) else ""
+            (gmSize.parent as View).contentDescription = "Android Auto size ${gmSize.text}. Tap for Auto"
             gmDot.background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(if (BridgeService.phoneName == null) 0xFFF3B340.toInt() else Gm.BLUE) }
             return
         }
@@ -390,6 +402,9 @@ class SettingsPanel(
     private fun small(label: String, onClick: () -> Unit) = Lamp.button(context, k, label, size = 24f, cut = 14f, onClick = onClick).apply {
         minWidth = px(120); setPadding(px(22), 0, px(22), px(6))
     }
+
+    /** All but the last 4 characters as dots, dashes kept: enough to match it with the phone, not enough to use. */
+    private fun masked(code: String) = code.mapIndexed { i, ch -> if (ch == '-' || i >= code.length - 4) ch else '•' }.joinToString("")
 
     enum class Glyph { EQ, AA, EDIT }
 

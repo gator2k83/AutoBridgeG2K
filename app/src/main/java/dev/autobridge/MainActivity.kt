@@ -105,7 +105,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         panel.status(BridgeService.status)
         panel.ready(BridgeService.instance?.video != null)
-        if (Settings(this).wifi() == null) show("Waiting for Wi-Fi details: open AutoBridge Phone on the truck hotspot, or set them in Wi-Fi settings.")
+        panel.recheck()  // no hotspot details: the start screen says so on its Wi-Fi step
         panel.visibility = if (BridgeService.instance?.video != null) View.GONE else View.VISIBLE
         if (BridgeService.instance?.video == null) applyBar()
         showDot()
