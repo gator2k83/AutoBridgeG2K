@@ -137,7 +137,7 @@ object Lamp {
  */
 object TruckDialog {
     fun show(c: Context, title: String, message: String, body: View? = null, ok: String, width: Int = 1560, onOk: () -> Boolean): Dialog {
-        val k = scale(c)
+        val k = dialogScale(c)
         fun px(v: Int) = (v * k).roundToInt()
         val d = Dialog(c)
         val panel = LinearLayout(c).apply {
@@ -165,6 +165,9 @@ object TruckDialog {
 
     /** Sizes come from the 2012 px wide mockup; on a wide, short screen (Silverado EV) the height decides, so things fit. */
     fun scale(c: Context) = c.resources.displayMetrics.let { minOf(it.widthPixels / 2012f, it.heightPixels / 1700f) }
+
+    /** Dialogs scroll, so on a short screen (Silverado EV) they may be taller than it: only half [scale]'s shrink, so buttons stay finger-sized. */
+    fun dialogScale(c: Context) = c.resources.displayMetrics.let { minOf(it.widthPixels / 2012f, it.heightPixels / 1100f) }
 
     fun text(c: Context, k: Float, size: Float, color: Int = WHITE) = TextView(c).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, size * k); setTextColor(color)

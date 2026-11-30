@@ -145,12 +145,20 @@ class DriverCard(c: Context) : LinearLayout(c) {
     override fun onAttachedToWindow() { super.onAttachedToWindow(); tick.run() }
     override fun onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow() }
 
+    // Once a second: only what changed is set, so the card isn't laid out again and the cover isn't redecoded every tick.
+    private fun TextView.put(s: CharSequence) { if (!android.text.TextUtils.equals(text, s)) text = s }
+    private var artShown: android.graphics.Bitmap? = null
+    private fun showArt(b: android.graphics.Bitmap?) {
+        if (b !== artShown) { artShown = b; art.setImageBitmap(b) }
+        art.visibility = if (b == null) GONE else VISIBLE
+    }
+
     private fun refresh() {
         val now = LocalTime.now()
         val h24 = android.text.format.DateFormat.is24HourFormat(context)
         val t = BridgeService.latestTruck
-        clock.text = now.format(DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm a", Locale.US))
-        battery.text = t.batteryPercent?.let { "$it%" } ?: ""
+        clock.put(now.format(DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm a", Locale.US)))
+        battery.put(t.batteryPercent?.let { "$it%" } ?: "")
         battery.visibility = if (t.batteryPercent == null) INVISIBLE else VISIBLE
         val call = Call.now
         val showing = when {
@@ -163,11 +171,11 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val miles = t.miles ?: Truck.localeMiles()
         // The odometer when the truck shares it, else the distance added up from the speed.
         val tr = Trip.now; val meters = tr.meters(t.odometerKm)
-        trip.text = CardText.trip(meters, miles)
-        efficiency.text = Trip.efficiency(tr.wh, meters, miles) ?: ""
+        trip.put(CardText.trip(meters, miles))
+        efficiency.put(Trip.efficiency(tr.wh, meters, miles) ?: "")
         val r = ClusterNav.route
         val left = if (r.active) CardText.arriveBattery(t.batteryPercent, t.rangeM, r.destMeters) else null
-        arrive.text = left?.let { "Arrive $it%" } ?: ""
+        arrive.put(left?.let { "Arrive $it%" } ?: "")
     }
 
     /** The app playing, as the truck's own copy's icon; nothing when the truck doesn't have that app. */
@@ -179,7 +187,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private fun showCharging(t: Truck, now: LocalTime) {
         val (top, bottom) = CardText.charging(t, now)
         art.visibility = GONE
-        song.text = top; artist.text = bottom
+        song.put(top); artist.put(bottom)
         progress.set(t.batteryPercent?.div(100f) ?: 0f, t.chargeLimit?.div(100f), wavy = false, moving = false)
         progress.visibility = VISIBLE
         mediaRow.visibility = VISIBLE; mediaRow.alpha = 1f
@@ -188,9 +196,9 @@ class DriverCard(c: Context) : LinearLayout(c) {
 
     /** On a call, in place of the music: the caller's photo (when the phone sends one), name, and how long or "Incoming call". */
     private fun showCall(call: Call.Now) {
-        art.setImageBitmap(call.photo); art.visibility = if (call.photo == null) GONE else VISIBLE
-        song.text = call.name
-        artist.text = Call.line(call.state, (SystemClock.elapsedRealtime() - call.since) / 1000)
+        showArt(call.photo)
+        song.put(call.name)
+        artist.put(Call.line(call.state, (SystemClock.elapsedRealtime() - call.since) / 1000))
         progress.visibility = INVISIBLE
         mediaRow.visibility = VISIBLE; mediaRow.alpha = 1f
         showApp(null)
@@ -203,8 +211,8 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val days = Weather.days
         for (i in 0 until 5) {
             val d = days.getOrNull(i)
-            dayNames[i].text = d?.name ?: ""; dayIcons[i].text = d?.icon ?: ""
-            dayTemps[i].text = d?.let { "${it.high}° ${it.low}°" } ?: ""
+            dayNames[i].put(d?.name ?: ""); dayIcons[i].put(d?.icon ?: "")
+            dayTemps[i].put(d?.let { "${it.high}° ${it.low}°" } ?: "")
         }
     }
 
@@ -214,10 +222,10 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
         // "Android Auto" is the placeholder title set on connecting, before the phone says what's playing.
         if (m == null || title.isNullOrBlank() || title == "Android Auto") { showApp(null); return false }
-        song.text = title
-        artist.text = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
+        song.put(title)
+        artist.put(m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty())
         val cover = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-        art.setImageBitmap(cover); art.visibility = if (cover == null) GONE else VISIBLE
+        showArt(cover)
         val state = media.playbackState
         val length = m.getLong(MediaMetadata.METADATA_KEY_DURATION)
         val at = state?.let { it.position + if (it.state == PlaybackState.STATE_PLAYING) SystemClock.elapsedRealtime() - it.lastPositionUpdateTime else 0 } ?: 0

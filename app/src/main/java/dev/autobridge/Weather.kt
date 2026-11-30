@@ -44,7 +44,7 @@ object Weather {
         val loc = runCatching {
             val lm = c.getSystemService(LocationManager::class.java)
             lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run { askedAt = now - 5 * 60_000L + 30_000L; return }  // no location yet: look again in 30 s, not every second
         askedAt = now; busy = true
         val url = "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f".format(Locale.US, loc.latitude, loc.longitude) +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto" +
@@ -62,7 +62,7 @@ object Weather {
                 }
                 Log.i("AutoBridge", "weather: ${days.size} days")
             } catch (e: Exception) {
-                Log.w("AutoBridge", "weather: not fetched: $e")
+                Log.w("AutoBridge", "weather: not fetched: ${e.javaClass.simpleName}")  // not the message: it can hold the location
             } finally { busy = false }
         }
     }

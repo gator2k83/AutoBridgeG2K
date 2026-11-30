@@ -179,7 +179,11 @@ class TruckBar(context: Context) : FrameLayout(context) {
         layoutParams = LinearLayout.LayoutParams(-1, barH)
     }
 
+    private var shown: Pair<Truck, Trip.State>? = null
+
     fun show(t: Truck) {
+        if (shown == t to Trip.now) return  // nothing changed: no new text, no relayout
+        shown = t to Trip.now
         val b = BarText.of(t, Truck.localeMiles())
         gearIcon.set(b.gear, b.gearWord, b.brakeOn, b.mid.takeIf { b.showSpeed && it != "—" })
         rangeIcon.set(b.range, b.rangeUnit, b.energy.replace(" / ", "/"), b.percent.toIntOrNull())

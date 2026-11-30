@@ -69,11 +69,18 @@ object BatteryInfo {
  */
 class BatteryPanel(c: Context, private val k: Float) : View(c) {
     private val tick = Runnable { invalidate() }
+    // Gradients made once (the sweep moves by its matrix), not 25 times a second while charging.
+    private val sweep = LinearGradient(-120f, 0f, 40f, 0f, intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+    private val sweepAt = android.graphics.Matrix()
+    private var fillShader: Shader? = null
+    private var fillKey: Pair<Float, Int>? = null
     private var info = BatteryInfo.of(Truck(), true, LocalTime.now())
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun show(t: Truck) {
-        info = BatteryInfo.of(t, Truck.localeMiles(), LocalTime.now())
+        val next = BatteryInfo.of(t, Truck.localeMiles(), LocalTime.now())
+        if (next == info) return  // the truck repeats itself: nothing to lay out or redraw
+        info = next
         contentDescription = "Battery ${info.percent ?: "unknown"} percent, ${info.state.label.lowercase()}, range ${info.range} ${info.rangeUnit}"
         if (height != (height() * k).roundToInt()) requestLayout()  // one row of details when not charging, two while charging
         invalidate()
@@ -120,12 +127,13 @@ class BatteryPanel(c: Context, private val k: Float) : View(c) {
         }
         if (i.fill > 0f) {
             fill(BLACK)  // opaque: a paint's alpha also fades its gradient
-            p.shader = LinearGradient(il, 0f, fx, 0f, (accent and 0xFFFFFF) or 0x99000000.toInt(), accent, Shader.TileMode.CLAMP)
+            p.shader = fillShader.takeIf { fillKey == fx to accent } ?: LinearGradient(il, 0f, fx, 0f, (accent and 0xFFFFFF) or 0x99000000.toInt(), accent, Shader.TileMode.CLAMP)
+                .also { fillShader = it; fillKey = fx to accent }
             c.drawRect(il, it, fx, ib, p); p.shader = null
             if (charging) {  // a bright sweep runs through the charge
                 val phase = (SystemClock.uptimeMillis() % 2200L) / 2200f
                 val sx = il + (fx - il) * phase
-                fill(BLACK); p.shader = LinearGradient(sx - 120f, 0f, sx + 40f, 0f, intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+                fill(BLACK); sweepAt.setTranslate(sx, 0f); sweep.setLocalMatrix(sweepAt); p.shader = sweep
                 c.save(); c.clipRect(il, it, fx, ib); c.drawRect(sx - 120f, it, sx + 40f, ib, p); c.restore(); p.shader = null
                 removeCallbacks(tick); postDelayed(tick, 40)  // one pending redraw: any other redraw would start another chain
             }

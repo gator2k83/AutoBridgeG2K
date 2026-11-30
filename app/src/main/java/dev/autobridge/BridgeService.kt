@@ -321,7 +321,9 @@ class BridgeService : Service() {
             so.getOutputStream().apply { write(nonce); flush() }
             // At most 1 KB (a real answer is under 250 bytes): a device on the hotspot that never stops sending can't fill memory.
             val buf = ByteArray(1024); var n = 0; val input = so.getInputStream()
-            while (n < buf.size) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+            // and 5 s in all: a device sending a byte every few seconds can't hold the check (and its lock) for an hour
+            val end = System.currentTimeMillis() + 5000
+            while (n < buf.size && System.currentTimeMillis() < end) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
             val (body, signed) = Pairing.checkSetup(code, nonce, buf.decodeToString(0, n))
             (signed || !signedOnly).also { if (it) replies[so] = body }
         }

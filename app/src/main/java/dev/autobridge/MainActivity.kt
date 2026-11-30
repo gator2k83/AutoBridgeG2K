@@ -313,7 +313,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         // Typing isn't allowed while driving; unknown driving state counts as driving.
         if (BridgeService.instance?.moving != false) return show("Park the truck to edit the hotspot details.")
         val s = Settings(this)
-        val k = TruckDialog.scale(this)
+        val k = TruckDialog.dialogScale(this)
         fun px(v: Int) = (v * k).roundToInt()
         fun field(value: String) = EditText(this).apply {
             setText(value); setTextSize(TypedValue.COMPLEX_UNIT_PX, 58 * k); setTextColor(WHITE)

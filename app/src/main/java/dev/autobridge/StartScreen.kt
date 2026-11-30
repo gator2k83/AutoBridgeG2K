@@ -61,6 +61,8 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
     init {
         if (silverado) background = Gm.Glass() else setBackgroundColor(BLACK)
         addView(scene, LayoutParams(-1, -1))
+        scene.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        scene.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         for (v in listOf(logBtn, gear, retry, send)) addView(v, LayoutParams(0, 0))
         showButtons()
     }
@@ -86,7 +88,17 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         noWifi = prefs.wifi() == null
         state = parse(lines).let { if (noWifi && it.failed == null && it.step <= 1) State(1, NO_WIFI) else it }
         rollTo(state.step.toFloat())
+        speak()
         showButtons(); scene.invalidate()
+    }
+
+    /** The drawing has no text views: tell TalkBack what it shows, and announce changes. */
+    private fun speak() {
+        scene.contentDescription = when {
+            ready -> "Android Auto is ready"
+            state.failed != null -> "${scene.title(state.failed!!)}. ${state.failed}"
+            else -> DOING[state.step] + "…"
+        }
     }
 
     /** The app came back to the front, or settings closed: the hotspot details may have changed. */
@@ -100,12 +112,13 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         if (ready == on) return
         ready = on; readyAt = System.currentTimeMillis()
         if (on) rollTo(4f)
+        speak()
         showButtons(); scene.invalidate()
     }
 
     private fun add(text: String, now: Long?) {
         log.lastOrNull()?.takeIf { it.text == text }?.let { it.times++; scene.invalidate(); return }
-        if (now != null && text.startsWith("Waiting for phone over Bluetooth")) base = now
+        if (now != null && (text.startsWith("Waiting for phone over Bluetooth") || "asking the phone to rejoin" in text)) base = now
         log += Entry(text, now?.let { if (base == 0L) null else (it - base) / 1000f }, Console.kind(text))
         while (log.size > 8) log.removeAt(0)
         logAt = System.currentTimeMillis()
@@ -281,15 +294,14 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             val w = 72f + 20f + text.measureText(label); val x = 1314f - w / 2; val cy = y + 60f
             p.color = mix(0xFF3A4152.toInt(), AA_BLUE, on); c.drawCircle(x + 36f, cy, 35f, p)
             stroke(8f, mix(MUTED, WHITE, on))
-            c.drawPath(Path().apply { moveTo(x + 22f, cy + 14f); lineTo(x + 36f, cy - 14f); lineTo(x + 50f, cy + 14f) }, p)
+            c.drawLine(x + 22f, cy + 14f, x + 36f, cy - 14f, p); c.drawLine(x + 36f, cy - 14f, x + 50f, cy + 14f, p)
             words(c, label, x + 92f, y + 78f, 48f, mix(Gm.DIM, WHITE, on), regular)
         }
 
         private fun chevyHelp(c: Canvas) {
             val why = state.failed ?: return
             rounded(c, 430f, 410f, 1769f, 186f, 18f, 0x8CFF5A5A.toInt(), 0x593C0A10)
-            val title = when { why == NO_WIFI -> "Truck hotspot not set"; why.startsWith("Disconnected") -> "Android Auto disconnected"; else -> FAILED[state.step] }
-            words(c, title, 466f, 476f, 44f, 0xFFFF8A8A.toInt(), regular)
+            words(c, title(why), 466f, 476f, 44f, 0xFFFF8A8A.toInt(), regular)
             if (helpFor != why) {
                 text.textSize = 32f; text.typeface = light; text.color = 0xFFD6DBE3.toInt()
                 help = StaticLayout.Builder.obtain(why, 0, why.length, TextPaint(text), 1150).setLineSpacing(0f, 1.2f)
@@ -298,6 +310,9 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             }
             c.save(); c.translate(466f, 496f); help?.draw(c); c.restore()
         }
+
+        fun title(why: String) =
+            when { why == NO_WIFI -> "Truck hotspot not set"; why.startsWith("Disconnected") -> "Android Auto disconnected"; else -> FAILED[state.step] }
 
         private fun rounded(c: Canvas, x: Float, y: Float, w: Float, h: Float, r: Float, edge: Int, fill: Int) {
             p.style = Paint.Style.FILL; p.color = fill; c.drawRoundRect(x, y, x + w, y + h, r, r, p)
@@ -323,7 +338,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             val w = 78f + 22f + text.measureText(label); val x = 972f - w / 2; val cy = y + 64f
             p.style = Paint.Style.FILL; p.color = mix(0xFF4A4D51.toInt(), AA_BLUE, on); c.drawCircle(x + 39f, cy, 38f, p)
             stroke(9f, mix(MUTED, WHITE, on))
-            c.drawPath(Path().apply { moveTo(x + 24f, cy + 15f); lineTo(x + 39f, cy - 15f); lineTo(x + 54f, cy + 15f) }, p)
+            c.drawLine(x + 24f, cy + 15f, x + 39f, cy - 15f, p); c.drawLine(x + 39f, cy - 15f, x + 54f, cy + 15f, p)
             words(c, label, x + 100f, y + 84f, 46f, mix(MUTED, WHITE, on), regular)
         }
 
@@ -338,8 +353,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         private fun helpCard(c: Canvas) {
             val why = state.failed ?: return
             chamfer(c, 200f, 1200f, 1545f, 320f, 26f, 0xFFA3222F.toInt())
-            val title = when { why == NO_WIFI -> "Truck hotspot not set"; why.startsWith("Disconnected") -> "Android Auto disconnected"; else -> FAILED[state.step] }
-            words(c, title, 244f, 1284f, 52f, 0xFFFF7F8A.toInt(), regular)
+            words(c, title(why), 244f, 1284f, 52f, 0xFFFF7F8A.toInt(), regular)
             if (helpFor != why) {
                 text.textSize = 40f; text.typeface = light; text.color = 0xFFD6D8DA.toInt()
                 help = StaticLayout.Builder.obtain(why, 0, why.length, TextPaint(text), 900).setLineSpacing(0f, 1.25f)
@@ -358,8 +372,9 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             shown.forEachIndexed { idx, e ->
                 val age = shown.size - 1 - idx
                 val base = bottom - lh * age + slide - 18f
-                val color = if (e.kind == Console.Kind.FAIL) 0xFFFF6B78.toInt() else AGE[min(age, 3)]
-                e.atText?.let { words(c, it, timeRight, base, size, 0xFF6D7277.toInt(), light, right = true) }
+                val color = if (e.kind == Console.Kind.FAIL) (if (silverado) 0xFFFF8A8A.toInt() else 0xFFFF6B78.toInt())
+                    else (if (silverado) S_AGE else AGE)[min(age, 3)]
+                e.atText?.let { words(c, it, timeRight, base, size, if (silverado) Gm.DIM else 0xFF6D7277.toInt(), light, right = true) }
                 p.style = Paint.Style.FILL
                 p.color = when (e.kind) { Console.Kind.OK -> OK; Console.Kind.WAIT -> WAIT; Console.Kind.FAIL -> FAIL; Console.Kind.INFO -> MUTED }
                 c.drawCircle(dotX, base - size / 3, dot, p)
@@ -428,6 +443,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         private val FAILED = listOf("Bluetooth didn't connect", "The phone didn't join the hotspot", "AutoBridge Phone didn't answer",
             "Android Auto didn't start", "No picture from the phone")
         private val AGE = intArrayOf(WHITE, 0xFFB8BCC0.toInt(), 0xFF80858A.toInt(), 0xFF6B7076.toInt())
+        private val S_AGE = intArrayOf(WHITE, 0xFFB3BCCB.toInt(), 0xFF7B879B.toInt(), 0xFF5F6B80.toInt())
         private const val LABEL = 0xFFC9CCCF.toInt()
         private const val DRAW = 0xFFE8EAEB.toInt()
         private const val DASH = 0xFF4A4D51.toInt()

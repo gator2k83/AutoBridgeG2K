@@ -66,7 +66,7 @@ class SettingsPanel(
     private val truckName = text(76f, light = true).apply { letterSpacing = 0.26f }
     private val gmDot = View(context)
     private val gmSize = Gm.text(context, k, 62f, weight = Fonts.MEDIUM).apply { gravity = Gravity.CENTER }
-    private val gmLayout = Gm.text(context, k, 30f, 0x59FFFFFF)
+    private val gmLayout = Gm.text(context, k, 30f, Gm.DIM)
     private val eqPanel: EqPanel = EqPanel(context, k, silverado) { eqPanel.close(); this@SettingsPanel.close() }
 
     init {
@@ -251,7 +251,7 @@ class SettingsPanel(
             )))
             addView(gap(30))
             // No truck bar here: GM's own bar sits at the bottom of the Silverado's screen.
-            addView(group("Screen", Gm.text(context, k, 32f, 0x59FFFFFF).apply { text = "Changes restart Android Auto when you go back to it" }, row(
+            addView(group("Screen", Gm.text(context, k, 32f, Gm.DIM).apply { text = "Changes restart Android Auto when you go back to it" }, row(
                 toggleItem(Gm.Icon.STATUS, "Status Bar", "Time, phone and alerts at the top. Off gives Android Auto the space", { s.statusBarShown }) { s.statusBarShown = it },
                 toggleItem(Gm.Icon.HD, "HD Picture", "1440p (H.265), drops to 1080p by itself", { s.hevcEnabled }) { s.hevcEnabled = it },
                 iconItem(Settings.HIDE_CLOCK, Gm.Icon.CLOCK, "Clock"),
