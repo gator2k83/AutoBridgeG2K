@@ -46,4 +46,5 @@ dependencies {
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.car.app:app-automotive:1.7.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")  // Android's org.json is a stub in unit tests
 }

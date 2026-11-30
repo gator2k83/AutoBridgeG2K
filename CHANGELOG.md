@@ -3,6 +3,12 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.41-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Weather card (Sierra): in Park, press and hold the P on the truck bar; a white ring fills around it, then the weather covers the whole screen. Close button, or shift out of Park, to go back.
+- Seven days along the top: tap one to see its big temperature, wind, humidity, visibility, pressure, UV and dew point, an hourly chart with rain or snow, and the hours. Today starts from now.
+- National Weather Service warnings in an amber strip (US only). °C/°F switch.
+- A dark street map (CARTO, OpenStreetMap) with RainViewer's latest rain radar and the truck's rough spot. Today: the next hour's rain or snow every 15 minutes; other days: morning to evening.
+
 ## 0.8.40-dev (November 29, 2026, Dev AutoBridge only, truck app only)
 - Equalizer (Sierra): a Crossover button next to Mono bass, left of the gear. Each tap cuts the bass below 40, 50, 60, 80, 100 or 120 Hz, then off; its red lamp is on while it cuts, the number is in the middle and a small white light on top shows which step. Off shows the crossover sign. A dashed red line marks the point on the bands.
 - Equalizer (Sierra): Mono bass makes the bass below 150 Hz the same on left and right; above that stays stereo. Turning either on also turns the EQ on.

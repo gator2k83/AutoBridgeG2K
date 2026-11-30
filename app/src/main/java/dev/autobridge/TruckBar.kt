@@ -116,6 +116,8 @@ class TruckBar(context: Context) : FrameLayout(context) {
     private val barH = (resources.displayMetrics.heightPixels * 0.14f).roundToInt() - 15  // everything inside scales from this
     /** The charge door icon is also the hidden door to AutoBridge settings. */
     var onSettings: (() -> Unit)? = null
+    /** Holding P while parked (Sierra): the weather card. */
+    var onWeather: (() -> Unit)? = null
     private val big = barH * 0.25f
     private val unit = barH * 0.1f
     private val small = barH * 0.085f
@@ -144,7 +146,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad * 2, pad / 2, pad * 2, pad / 2)
             // No outline: the truck's own black screen edge frames it.
-            addView(gearIcon, LinearLayout.LayoutParams(icon, icon))
+            addView(gearIcon.apply { setOnTouchListener { _, e -> onWeather != null && hold(e) { onWeather?.invoke() } } }, LinearLayout.LayoutParams(icon, icon))
             gap()
             // Range in a ring, the battery's kWh under it; a tap brings the driver map back after GM's page switches.
             addView(rangeIcon.apply { setOnClickListener { BridgeService.instance?.showDriverMap() } }, LinearLayout.LayoutParams(icon, icon))
@@ -361,7 +363,26 @@ class TruckBar(context: Context) : FrameLayout(context) {
             gear = g; gearWord = w; brake = b; speed = v
             contentDescription = "$w${v?.let { ", $it" } ?: ""}${if (b) ", parking brake on" else ""}"; invalidate()
         }
+        private var held = 0f
+        private var holding: android.animation.ValueAnimator? = null
+
+        /** Press and hold in Park: a white ring fills around the gear, then [done]. Anything but P ignores the touch. */
+        fun hold(e: android.view.MotionEvent, done: () -> Unit): Boolean = when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> (gear == "P").also { park ->
+                if (park) holding = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(800).apply {
+                    addUpdateListener { a ->
+                        held = a.animatedValue as Float; invalidate()
+                        if (held >= 1f && holding === a) { holding = null; held = 0f; invalidate(); done() }
+                    }
+                    start()
+                }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { holding?.cancel(); holding = null; held = 0f; invalidate(); true }
+            else -> true
+        }
+
         override fun draw320(c: Canvas) {
+            if (held > 0f) c.drawArc(RectF(12f, 12f, 308f, 308f), -90f, 360f * held, false, line(WHITE, 7f))
             val color = when (gear) { "—" -> MUTED; "R" -> AMBER; else -> BLUE }
             val ring = RectF(30f, 30f, 290f, 290f)
             listOf("P", "R", "N", "D", "L").forEachIndexed { i, g ->

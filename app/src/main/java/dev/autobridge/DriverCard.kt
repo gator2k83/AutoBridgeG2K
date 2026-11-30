@@ -199,8 +199,8 @@ class DriverCard(c: Context) : LinearLayout(c) {
     /** Nothing played yet: 5 days of weather, fetched now and then (Weather). Blank until the first forecast arrives. */
     private fun showWeather(fahrenheit: Boolean) {
         mediaRow.visibility = GONE
-        Weather.refresh(context, fahrenheit)
-        val days = Weather.days
+        Weather.refresh(context)
+        val days = Weather.days(fahrenheit)
         for (i in 0 until 5) {
             val d = days.getOrNull(i)
             dayNames[i].text = d?.name ?: ""; dayIcons[i].text = d?.icon ?: ""

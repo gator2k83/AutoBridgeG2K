@@ -44,6 +44,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     /** The see-through way into settings over Android Auto. */
     private lateinit var dot: SettingsDot
     private lateinit var settingsPanel: SettingsPanel
+    private lateinit var weatherCard: WeatherCard
     /** A one-off message (settings, missing Wi-Fi details): a line in the start screen's log. */
     private fun show(text: String) = panel.note(text)
 
@@ -55,6 +56,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         settingsPanel = SettingsPanel(this, editWifi = ::editWifi, toast = ::show, onShapeChanged = ::shapeChanged, onExit = ::exitApp)
         // The truck's data in a black strip under Android Auto (always shown).
         truckBar = TruckBar(this).apply { onSettings = { settingsPanel.open() } }
+        weatherCard = WeatherCard(this)
+        if (!Settings.silverado(this)) truckBar.onWeather = { weatherCard.open(BridgeService.latestTruck) }  // Sierra: hold P
         // While Android Auto comes up: the phone, the truck and one rolling step card, with the status lines underneath.
         panel = StartScreen(this, onSettings = { settingsPanel.open() },
             onLog = { BridgeService.instance?.sendLogs("startup") ?: show("AutoBridge isn't running yet") },
@@ -87,6 +90,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 addView(truckBar)
             })
             addView(settingsPanel, FrameLayout.LayoutParams(-1, -1))
+            addView(weatherCard, FrameLayout.LayoutParams(-1, -1))  // over everything, the truck bar too
         })
         root.setOnTouchListener(::onTouch)
         askPermissionsThenStart()
@@ -95,7 +99,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onResume() {
         super.onResume()
         BridgeService.onStatus = { panel.status(it) }
-        BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it) }
+        BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it); weatherCard.truck(it) }
         BridgeService.capture = ::screenshot
         BridgeService.onMoving = { moving -> if (moving) wifiDialog?.dismiss(); settingsPanel.movingChanged() }
         truckBar.show(BridgeService.latestTruck)
@@ -182,7 +186,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onDestroy() { wifiDialog?.dismiss(); super.onDestroy() }  // no leaked window when the app closes
 
     @Deprecated("Back gesture; this app has no AndroidX")
-    override fun onBackPressed() { if (!settingsPanel.close()) super.onBackPressed() }
+    override fun onBackPressed() { if (!weatherCard.close() && !settingsPanel.close()) super.onBackPressed() }
 
     /**
      * The whole screen as a PNG: whatever is showing (Android Auto, the truck bar, settings, EQ). The video is
