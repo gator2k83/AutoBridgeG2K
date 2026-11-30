@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
@@ -23,6 +22,7 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -41,7 +41,7 @@ import kotlin.math.tan
  * hours, details and rain or snow, over a radar map. Laid out on the 1006 x 986 mockup and scaled to the screen.
  */
 class WeatherCard(c: Context) : FrameLayout(c) {
-    private val s = resources.displayMetrics.heightPixels / 986f
+    private val s = resources.displayMetrics.let { minOf(it.heightPixels / 986f, it.widthPixels / 1006f) }  // fits a portrait screen too; the Sierra's height decides
     private fun px(v: Number) = (v.toFloat() * s).roundToInt()
     private var sel = 0
     private var fahrenheit: Boolean? = null  // the truck's units until the driver picks
@@ -85,16 +85,16 @@ class WeatherCard(c: Context) : FrameLayout(c) {
     }
 
     private val sky = GradientDrawable().apply { orientation = GradientDrawable.Orientation.TL_BR; cornerRadius = px(14).toFloat() }
-    private val heroIcon = text(44, Color.WHITE)
+    private val heroIcon = text(44, WHITE)  // the dimmed white everywhere: full white glows on the truck's screen
     private val heroWhen = text(16, BRIGHT)
-    private val heroBig = text(76, Color.WHITE, Fonts.LIGHT)
-    private val heroCond = text(20, Color.WHITE).apply { gravity = Gravity.END }
+    private val heroBig = text(76, WHITE, Fonts.LIGHT)
+    private val heroCond = text(20, WHITE).apply { gravity = Gravity.END }
     private val heroSub = text(15, SOFT).apply { gravity = Gravity.END }
     private val tileLabels = List(6) { text(13, MUTED) }
     private val tileValues = List(6) { text(17, BRIGHT, Fonts.MEDIUM) }
 
     private inner class Hour {
-        val label = text(14, SOFT); val icon = text(24, WHITE); val pop = text(14, BLUE); val temp = text(22, Color.WHITE)
+        val label = text(14, SOFT); val icon = text(24, WHITE); val pop = text(14, BLUE); val temp = text(22, WHITE)
         val view = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = box(TILE, 12)
             listOf(label, icon, pop, temp).forEachIndexed { i, v -> addView(v, lp(-2, -2).apply { if (i > 0) topMargin = px(8) }) }
@@ -151,7 +151,7 @@ class WeatherCard(c: Context) : FrameLayout(c) {
         }, lp(-2, -2).apply { marginStart = px(16) })
         addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         addView(place, lp(-2, -2).apply { marginEnd = px(16) })
-        addView(text(17, Color.WHITE, Fonts.MEDIUM).apply {
+        addView(text(17, WHITE, Fonts.MEDIUM).apply {
             text = "✕  Close"; gravity = Gravity.CENTER; setPadding(px(18), 0, px(18), 0); background = box(0x26C62828, 23, RED)
             setOnClickListener { close() }
         }, lp(-2, 46))
@@ -225,7 +225,10 @@ class WeatherCard(c: Context) : FrameLayout(c) {
     }
 
     /** True if it was open. */
-    fun close(): Boolean = (visibility == VISIBLE).also { visibility = GONE; Weather.onUpdate = null }
+    fun close(): Boolean = (visibility == VISIBLE).also {
+        visibility = GONE; Weather.onUpdate = null
+        synchronized(tiles) { tiles.clear() }  // ~15 MB of map not kept for the rest of the drive
+    }
 
     /** Out of Park: Android Auto's map comes back. */
     fun truck(t: Truck) { if (visibility == VISIBLE && t.gear?.let(Truck::gearName) != "P") close() }
@@ -240,18 +243,18 @@ class WeatherCard(c: Context) : FrameLayout(c) {
         listOf(celsius to !f, fahr to f).forEach { (v, on) -> v.background = if (on) box(WHITE, 20) else null; v.setTextColor(if (on) BLACK else MUTED) }
         legend.forEachIndexed { i, t -> t.text = (if (f) LEGEND_IN else LEGEND_MM)[i] }
         val w = Weather.forecast
-        if (w == null) { heroCond.text = "Getting the weather…"; alert.visibility = GONE; return }
+        if (w == null) { heroCond.text = Weather.problem.ifEmpty { "Getting the weather…" }; alert.visibility = GONE; return }
         place.text = if (w.place.isEmpty()) "" else "📍 ${w.place}"
-        val days = w.days.take(7).ifEmpty { return }
+        val days = Weather.upcoming(w).take(7).ifEmpty { return }
         sel = sel.coerceIn(0, days.lastIndex)
         tabs.forEachIndexed { i, t ->
             val d = days.getOrNull(i)
             t.view.visibility = if (d == null) INVISIBLE else VISIBLE
             if (d == null) return@forEachIndexed
             val on = i == sel
-            t.name.text = if (i == 0) "Today" else d.date.format(fmt("EEE")); t.temp.text = deg(d.high); t.icon.text = Weather.icon(d.code)
+            t.name.text = if (d.date == LocalDate.now()) "Today" else d.date.format(fmt("EEE")); t.temp.text = deg(d.high); t.icon.text = Weather.icon(d.code)
             t.view.background = box(if (on) RED else 0xCC0E1012.toInt(), 12, if (on) RED else EDGE2)
-            listOf(t.name, t.temp).forEach { it.setTextColor(if (on) Color.WHITE else WHITE) }
+            listOf(t.name, t.temp).forEach { it.setTextColor(WHITE) }
         }
         val a = w.alerts.firstOrNull()
         alert.visibility = if (a == null) GONE else VISIBLE
@@ -261,16 +264,19 @@ class WeatherCard(c: Context) : FrameLayout(c) {
             alertUntil.text = a.ends?.let { "Until " + it.withZoneSameInstant(ZoneId.systemDefault()).format(fmt("EEE h:mm a")) } ?: ""
         }
 
-        val d = days[sel]; val today = sel == 0
-        val code = if (today) w.now.code else d.code
+        val d = days[sel]; val today = d.date == LocalDate.now()
+        // Kept from over an hour ago (no signal): this hour's forecast stands in for "now", marked with when it was fetched.
+        val old = w.now.time.isBefore(LocalDateTime.now().minusHours(1))
+        val current = if (!old) w.now else w.hours.lastOrNull { !it.time.isAfter(LocalDateTime.now()) } ?: w.now
+        val code = if (today) current.code else d.code
         sky.colors = SKY[kind(code)]
         heroIcon.text = Weather.icon(code)
-        heroWhen.text = if (today) w.now.time.format(fmt("h:mm a")) else d.date.format(fmt("EEE, MMM d"))
-        heroBig.text = deg(if (today) w.now.temp else d.high)
+        heroWhen.text = if (!today) d.date.format(fmt("EEE, MMM d")) else if (old) "Updated " + w.now.time.format(fmt("EEE h:mm a")) else w.now.time.format(fmt("h:mm a"))
+        heroBig.text = deg(if (today) current.temp else d.high)
         heroCond.text = Weather.words(code)
-        heroSub.text = if (today) "Feels like ${deg(w.now.feels)} · H ${deg(d.high)} L ${deg(d.low)}" else "High ${deg(d.high)} · Low ${deg(d.low)}"
+        heroSub.text = if (today) "Feels like ${deg(current.feels)} · H ${deg(d.high)} L ${deg(d.low)}" else "High ${deg(d.high)} · Low ${deg(d.low)}"
         // Today's details as they are now; another day's at noon.
-        val x = if (today) w.now else w.hours.firstOrNull { it.time.toLocalDate() == d.date && it.time.hour == 12 } ?: w.now
+        val x = if (today) current else w.hours.firstOrNull { it.time.toLocalDate() == d.date && it.time.hour == 12 } ?: current
         val details = listOf(
             "Wind" to if (x.wind.isNaN()) "—" else "${(if (f) x.wind * 0.621371 else x.wind).roundToInt()} ${if (f) "mph" else "km/h"} ${COMPASS[((x.windDir + 22.5) / 45).toInt().mod(8)]}",
             "Humidity" to "${x.humidity}%",
@@ -461,10 +467,8 @@ class WeatherCard(c: Context) : FrameLayout(c) {
         const val EDGE2 = 0xFF2A2E33.toInt()
         const val RED = 0xFFC62828.toInt()  // GM's red: the picked day and Close
         const val LINE_RED = 0xFFE53935.toInt()
-        const val BLUE = 0xFF8AB4F8.toInt()
         const val BAR = 0xFF1E3A5F.toInt()
-        const val AMBER = 0xFFF2BD64.toInt()
-        const val BRIGHT = 0xFFE6E8EA.toInt()
+        const val BRIGHT = WHITE
         const val SOFT = 0xFFC4C8CC.toInt()
         val COMPASS = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         val PARTS = listOf("Morning" to 6..10, "Midday" to 11..13, "Afternoon" to 14..17, "Evening" to 18..22, "All day" to 0..23)

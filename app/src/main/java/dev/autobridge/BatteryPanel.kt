@@ -171,10 +171,8 @@ class BatteryPanel(c: Context, private val k: Float) : View(c) {
 
     private companion object {
         const val H = 610f
-        const val GREEN = 0xFF81C995.toInt()
         const val MINT = GREEN  // one green everywhere (was a separate mint that clashed with the truck bar)
-        const val AMBER = 0xFFF2BD64.toInt()
-        const val LOW = 0xFFFF857D.toInt()
+        const val LOW = LampDrawable.LAMP_ON  // the truck bar's low-battery red, so both say the same at 15%
         const val RED = 0xFFF28B82.toInt()
     }
 }

@@ -57,7 +57,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         // The truck's data in a black strip under Android Auto (always shown).
         truckBar = TruckBar(this).apply { onSettings = { settingsPanel.open() } }
         weatherCard = WeatherCard(this)
-        if (!Settings.silverado(this)) truckBar.onWeather = { weatherCard.open(BridgeService.latestTruck) }  // Sierra: hold P
+        truckBar.onWeather = { weatherCard.open(BridgeService.latestTruck) }  // hold P: only where the bar shows (tall screens)
         // While Android Auto comes up: the phone, the truck and one rolling step card, with the status lines underneath.
         panel = StartScreen(this, onSettings = { settingsPanel.open() },
             onLog = { BridgeService.instance?.sendLogs("startup") ?: show("AutoBridge isn't running yet") },

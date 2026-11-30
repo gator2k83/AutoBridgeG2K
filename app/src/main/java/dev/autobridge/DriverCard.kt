@@ -81,7 +81,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val titleRow = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(appIcon); addView(song, LayoutParams(0, -2, 1f)) }
     private val words = LinearLayout(c).apply { orientation = VERTICAL; addView(titleRow); addView(artist); addView(progress) }
     private val mediaRow = LinearLayout(c).apply { gravity = Gravity.TOP; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
-    // While nothing has played yet: the next 5 days' weather in the same place.
+    // While nothing is playing (no call, not charging): the next 5 days' weather in the same place.
     private val dayNames = List(5) { label(Fonts.MEDIUM, MUTED).apply { gravity = Gravity.CENTER } }
     private val dayIcons = List(5) { label(Fonts.REGULAR, WHITE).apply { gravity = Gravity.CENTER } }
     private val dayTemps = List(5) { label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.CENTER } }
@@ -98,6 +98,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val arrive = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
     private val topRow = LinearLayout(c)
     private val media = MediaController(c, NowPlaying.session(c).sessionToken)
+    private val silverado = Settings.silverado(c.applicationContext)  // the main screen's shape, not the driver display's
     private val tick = object : Runnable {
         override fun run() { refresh(); postDelayed(this, 1000) }
     }
@@ -196,7 +197,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         showApp(null)
     }
 
-    /** Nothing played yet: 5 days of weather, fetched now and then (Weather). Blank until the first forecast arrives. */
+    /** Nothing playing (Sierra; Silverado: nothing played yet): 5 days of weather, fetched now and then (Weather). Blank until the first forecast arrives. */
     private fun showWeather(fahrenheit: Boolean) {
         mediaRow.visibility = GONE
         Weather.refresh(context)
@@ -208,7 +209,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         }
     }
 
-    /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). False: nothing has played yet. */
+    /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). False: show the weather instead. */
     private fun showSong(): Boolean {
         val m = media.metadata
         val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
@@ -219,12 +220,16 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val cover = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
         art.setImageBitmap(cover); art.visibility = if (cover == null) GONE else VISIBLE
         val state = media.playbackState
+        // Sierra: paused or stopped hands the column back to the weather; the song returns when it plays again.
+        if (!silverado && state?.state != PlaybackState.STATE_PLAYING) { showApp(null); return false }
         val length = m.getLong(MediaMetadata.METADATA_KEY_DURATION)
         val at = state?.let { it.position + if (it.state == PlaybackState.STATE_PLAYING) SystemClock.elapsedRealtime() - it.lastPositionUpdateTime else 0 } ?: 0
         progress.visibility = if (length > 0) VISIBLE else INVISIBLE
-        if (length > 0) progress.set((at.toFloat() / length).coerceIn(0f, 1f), null, wavy = true, moving = state?.state == PlaybackState.STATE_PLAYING)
+        // The wave rolls only while parked (Sierra): a moving line beside the speed pulls the eye while driving.
+        val rolling = state?.state == PlaybackState.STATE_PLAYING && (silverado || BridgeService.instance?.moving == false)
+        if (length > 0) progress.set((at.toFloat() / length).coerceIn(0f, 1f), null, wavy = true, moving = rolling)
         mediaRow.visibility = VISIBLE
-        mediaRow.alpha = if (state?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused: dimmed
+        mediaRow.alpha = if (state?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused (Silverado): dimmed
         showApp(NowPlaying.source)
         return true
     }

@@ -113,7 +113,9 @@ object BarText {
  * hidden door to settings) and the battery ring with the truck.
  */
 class TruckBar(context: Context) : FrameLayout(context) {
-    private val barH = (resources.displayMetrics.heightPixels * 0.14f).roundToInt() - 15  // everything inside scales from this
+    // Everything inside scales from this. The shorter side, so a portrait screen doesn't get a giant bar (the Sierra's
+    // screen is wider than tall, so it's unchanged). Wide, short screens never show the bar (Settings.barEnabled).
+    private val barH = resources.displayMetrics.let { (minOf(it.heightPixels, it.widthPixels) * 0.14f).roundToInt() - 15 }
     /** The charge door icon is also the hidden door to AutoBridge settings. */
     var onSettings: (() -> Unit)? = null
     /** Holding P while parked (Sierra): the weather card. */
@@ -341,7 +343,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
             for (i in 0..8) {
                 val a = Math.toRadians(135.0 + 270.0 * i / 8); val l = if (i % 2 == 0) 16f else 9f
                 c.drawLine(160f + 100f * kotlin.math.cos(a).toFloat(), 160f + 100f * kotlin.math.sin(a).toFloat(),
-                    160f + (100f - l) * kotlin.math.cos(a).toFloat(), 160f + (100f - l) * kotlin.math.sin(a).toFloat(), line(0xFF9AA0A6.toInt(), if (i % 2 == 0) 4f else 2.5f))
+                    160f + (100f - l) * kotlin.math.cos(a).toFloat(), 160f + (100f - l) * kotlin.math.sin(a).toFloat(), line(MUTED, if (i % 2 == 0) 4f else 2.5f))
             }
             val a = Math.toRadians(135.0 + 270.0 * (v ?: 0f))
             c.drawLine(160f + 90f * kotlin.math.cos(a).toFloat(), 160f + 90f * kotlin.math.sin(a).toFloat(),
@@ -372,7 +374,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
                 if (park) holding = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(800).apply {
                     addUpdateListener { a ->
                         held = a.animatedValue as Float; invalidate()
-                        if (held >= 1f && holding === a) { holding = null; held = 0f; invalidate(); done() }
+                        if (held >= 1f && holding === a) { holding = null; held = 0f; invalidate(); if (gear == "P") done() }  // shifted during the hold: nothing
                     }
                     start()
                 }
@@ -394,7 +396,10 @@ class TruckBar(context: Context) : FrameLayout(context) {
             }
             val v = speed
             if (v == null) word(c, gear, 214f, 140f, color, bold = true)
-            else word(c, v, 204f, if (v.length > 2) 104f else 128f, WHITE, bold = true)  // three digits still fit the ring
+            else {
+                word(c, v, 204f, if (v.length > 2) 104f else 128f, WHITE, bold = true)  // three digits still fit the ring
+                word(c, gear, 282f, 52f, color, bold = true)  // the gear stays readable under the speed, in the ring's gap
+            }
         }
     }
 
@@ -538,10 +543,10 @@ class TruckBar(context: Context) : FrameLayout(context) {
             fun d(v: Int) = (v * 0.8f).roundToInt()
             return (c and 0xFF000000.toInt()) or (d(c shr 16 and 0xFF) shl 16) or (d(c shr 8 and 0xFF) shl 8) or d(c and 0xFF)
         }
-        private val GREEN = film(0xFF81C995.toInt())
+        private val GREEN = film(dev.autobridge.GREEN)
         private val RED = film(LampDrawable.LAMP_ON)  // the buttons' lit red, under the film
-        private val BLUE = film(0xFF8AB4F8.toInt())
-        private val AMBER = film(0xFFF2BD64.toInt())
+        private val BLUE = film(dev.autobridge.BLUE)
+        private val AMBER = film(dev.autobridge.AMBER)
         private val MINT = GREEN  // one green everywhere (was a separate mint that clashed)
         private val LOW = RED
         private val BRAKE = RED

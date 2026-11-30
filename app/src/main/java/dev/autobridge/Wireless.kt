@@ -42,6 +42,21 @@ object Wireless {
     /** What Android reports instead of the real BSSID when Location is off. */
     const val HIDDEN_MAC = "02:00:00:00:00:00"
 
+    /** Once a phone has paired by code, only an answer signed with the code may be trusted: any device on the hotspot
+     *  could answer first with its own details. A brand-new truck has nothing to check against yet. */
+    fun signedOnly(hasSaved: Boolean, pairedByCode: Boolean) = hasSaved && pairedByCode
+
+    /** Only TEST ([quiet] false) or a brand-new truck may change saved details: on its own, a check could be answered
+     *  by any device on the hotspot pretending to be the phone. */
+    fun mayChange(quiet: Boolean, hasSaved: Boolean) = !quiet || !hasSaved
+
+    /** Time to ask the phone to rejoin the hotspot: 5 s after the last session or search, 10 s after the last ask. */
+    fun shouldInvite(now: Long, busyAt: Long, invitedAt: Long) = now - busyAt >= 5000 && now - invitedAt >= 10_000
+
+    /** The phone is gone: pings stopped ([sincePing] ms ago), or never started within the first minute. */
+    fun phoneGone(sincePing: Long, sinceStart: Long) =
+        sincePing > BridgeService.PING_SILENCE_MS || (sincePing < 0 && sinceStart > BridgeService.FIRST_PING_MS)
+
     /**
      * Compares the phone app's answer ([reply]: null if the app wasn't found) with what the truck has
      * [saved]. Returns the details to save (null: keep what's saved) and a line for the owner.

@@ -51,7 +51,7 @@ Android Auto talks to the relay on its own phone and the truck connects out to t
    phone, keep **Calls on** and turn **Media audio off**. Otherwise the truck's own Bluetooth player
    grabs the speakers and Android Auto's music goes silent.
 6. **Type the truck's pairing code into the phone.** It's on the truck's Settings page, under Sound
-   (12 letters, like `K7QM-3XRP-9TWD`). In AutoBridge Phone tap **Pairing code** and type it. From
+   (16 letters, like `K7QM-3XRP-9TWD-H4NB`; older trucks keep their 12). In AutoBridge Phone tap **Pairing code** and type it. From
    then on the phone and truck recognize each other by the code, not the hotspot password.
 7. That's it. With AutoBridge open, the phone's Android Auto connects by itself.
 

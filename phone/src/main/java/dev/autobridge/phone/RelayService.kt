@@ -16,6 +16,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
@@ -89,10 +90,10 @@ class RelayService : Service() {
         else startForeground(1, n)
         // Must be IPv4 127.0.0.1: the address the car hands Android Auto. getLoopbackAddress() is ::1 on Android.
         listen("Android Auto", "Android Auto on this phone is ready", InetSocketAddress(InetAddress.getByName("127.0.0.1"), AA_PORT)) { offer(aa = it) }
-        listen("car", "", InetSocketAddress(CAR_PORT)) { s -> thread { pair(s) } }
+        listen("car", "", InetSocketAddress(CAR_PORT)) { s -> limited(pairing, s, ::pair) }
         // Logs and the log-request line only from the truck we're relaying for; each upload on its own thread.
-        listen("car log", "The truck is sending a file", InetSocketAddress(LOG_PORT)) { s -> if (fromCar(s)) thread { saveLog(s) } }
-        listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> thread { sendSetup(s) } }
+        listen("car log", "The truck is sending a file", InetSocketAddress(LOG_PORT)) { s -> if (fromCar(s)) limited(uploads, s, ::saveLog) else s.close() }
+        listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> limited(setups, s, ::sendSetup) }
         listen("car log line", "The truck is ready to send logs", InetSocketAddress(LOG_REQUEST_PORT)) { s -> if (fromCar(s)) { carLine?.let { runCatching { it.close() } }; carLine = s } }
         say("Ready. Waiting for the truck.")
     }
@@ -123,6 +124,16 @@ class RelayService : Service() {
                 if (running) { say("Relay error ($who): ${e.message}"); Thread.sleep(2000) }
             }
         }
+    }
+
+    // A few at a time per port: these listen on any Wi-Fi the phone joins, so a flood from another device can't start
+    // unlimited threads or have each upload buffer up to 20 MB. The truck itself never needs more.
+    private val pairing = Semaphore(4)
+    private val uploads = Semaphore(2)
+    private val setups = Semaphore(4)
+    private fun limited(slots: Semaphore, s: Socket, job: (Socket) -> Unit) {
+        if (!slots.tryAcquire()) { runCatching { s.close() }; return }
+        thread { try { job(s) } finally { slots.release() } }
     }
 
     /** Holds whichever side arrives first; a newer socket replaces an older waiting one (car sockets are paired first). */

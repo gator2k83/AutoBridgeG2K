@@ -292,10 +292,18 @@ class SettingsPanel(
     /** The page closed (the start screen underneath starts drawing again). */
     var onClosed = {}
 
-    fun open() { shapeAtOpen = shape(); visibility = VISIBLE; refresh(); showTruck(BridgeService.latestTruck) }
+    /** Sierra: the whole page (EQ too) is for parked only; unknown counts as driving. */
+    private fun locked() = !silverado && BridgeService.instance?.moving != false
+
+    fun open(): Boolean {
+        if (locked()) { toast("Park the truck to open settings"); return false }
+        if (!shapeChanged) shapeAtOpen = shape()  // a change left by driving off still applies on the next close
+        visibility = VISIBLE; refresh(); showTruck(BridgeService.latestTruck)
+        return true
+    }
 
     /** Straight to the equalizer (press and hold on the floating gear); its gear and Android Auto buttons work as usual. */
-    fun openEq() { open(); openEqPage() }
+    fun openEq() { if (open()) openEqPage() }
 
     /** The settings that change Android Auto's shape; a tile tapped on and back off changes nothing. */
     private fun shape() = listOf<Any>(s.barEnabled, s.statusBarShown, s.hevcEnabled, s.aaDpi, s.aaHidden, s.driverMap)
@@ -310,8 +318,12 @@ class SettingsPanel(
     }
 
     /** True if the page was open (so Back closes it instead of leaving AutoBridge). */
-    /** The truck started or stopped moving: the EQ hides its knobs while driving. */
-    fun movingChanged() = eqPanel.refresh()
+    /** The truck started or stopped moving: the EQ hides its knobs while driving. Sierra: driving off closes the page,
+     *  without the restart a shape change needs (that waits for the next close, or the next connection). */
+    fun movingChanged() {
+        eqPanel.refresh()
+        if (locked() && visibility == VISIBLE) { eqPanel.close(); visibility = GONE; onClosed() }
+    }
 
     /** See [EqPanel.shown]. */
     fun shown(visible: Boolean) = eqPanel.shown(visible && visibility == VISIBLE)
@@ -325,12 +337,13 @@ class SettingsPanel(
 
     /** Also called when Android Auto starts or stops and after the hotspot details change, while the page is open. */
     fun refresh() {
-        // The Sierra picture and name, or the Silverado's name (no Silverado picture yet). GM's make decides;
-        // a wide screen (only the Silverado EV's) settles it while the car service hasn't answered.
-        val first = if (silverado) "SILVERADO" else "SIERRA"
-        truckName.text = SpannableStringBuilder("$first EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, first.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-        truckName.setTextSize(TypedValue.COMPLEX_UNIT_PX, (if (silverado) 56f else 76f) * k)  // the longer name on one line
-        truckPicture.visibility = if (silverado) GONE else VISIBLE
+        // The Sierra picture and name, the Silverado's name (no Silverado picture yet), or any other car's own model name.
+        val sierra = Settings.sierra(context)
+        val name = when { silverado -> "SILVERADO EV"; sierra -> "SIERRA EV"; else -> s.model.uppercase().ifBlank { "SIERRA EV" } }
+        val first = name.substringBefore(' ')
+        truckName.text = SpannableStringBuilder(name).apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, first.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        truckName.setTextSize(TypedValue.COMPLEX_UNIT_PX, (if (name.length > 9) 56f else 76f) * k)  // a longer name on one line
+        truckPicture.visibility = if (sierra) VISIBLE else GONE
         if (visibility != VISIBLE) return
         tiles.forEach { it() }
         iconLamps.forEach { it() }

@@ -298,19 +298,24 @@ class AudioOut(private val audio: AudioManager, private val onFocusLost: () -> U
     private var focus: AudioFocusRequest? = null
 
     /** Take the car's media focus for the session. */
-    fun holdFocus() {
+    @Synchronized fun holdFocus() {
         if (focus != null) return
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
             .setAcceptsDelayedFocusGain(true)
             .setOnAudioFocusChangeListener { change ->
+                // Lost for good (FM, another app): forget it, so the next song from the phone asks again.
+                if (change == AudioManager.AUDIOFOCUS_LOSS) synchronized(this) { focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null }
                 if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) onFocusLost()
             }.build().also { audio.requestAudioFocus(it) }
     }
 
     /** Start/stop from the phone. Players stay open between sounds; voice and system sounds pause when stopped. */
-    fun state(stream: Int, playing: Boolean) { player(stream).want(playing) }
+    fun state(stream: Int, playing: Boolean) {
+        if (stream == 0 && playing) holdFocus()  // music starting again after the car gave the speakers to another source
+        player(stream).want(playing)
+    }
 
     /** Called on the connection thread; only queues the samples. */
     fun write(stream: Int, pcm: ByteArray) = player(stream).offer(pcm)

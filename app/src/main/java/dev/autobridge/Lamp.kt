@@ -28,6 +28,9 @@ internal const val WHITE = 0xFFD2D5D8.toInt()  // owner: full white (F1F3F4) glo
 internal const val LIGHT = 0xFFBDC1C6.toInt()
 internal const val MUTED = 0xFF9AA0A6.toInt()
 internal const val OUTLINE = 0xFF8E939B.toInt()  // the truck's button outline grey
+internal const val GREEN = 0xFF81C995.toInt()  // charging, good
+internal const val AMBER = 0xFFF2BD64.toInt()  // warnings, reverse
+internal const val BLUE = 0xFF8AB4F8.toInt()   // gear, rain
 
 /** GM's button shape: square, top-right corner cut on a diagonal, thin outline. */
 internal class Chamfer(private val fill: Int, private val stroke: Int, private val cut: Float) : android.graphics.drawable.Drawable() {

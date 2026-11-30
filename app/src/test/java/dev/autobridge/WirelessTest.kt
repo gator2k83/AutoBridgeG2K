@@ -132,4 +132,23 @@ class WifiCheckTest {
         // "02:1a:2b": the cursor after 0, 2, 3 and 6 typed characters
         org.junit.Assert.assertEquals(listOf(0, 2, 4, 8), listOf(0, 2, 3, 6).map(Wireless::cursorAfter))
     }
+
+    @Test fun onlyTestOrANewTruckChangesSavedWifiAndACodeMeansSignedOnly() {
+        assertEquals(false, Wireless.signedOnly(hasSaved = false, pairedByCode = true))  // brand-new truck: nothing to check against
+        assertEquals(false, Wireless.signedOnly(hasSaved = true, pairedByCode = false))
+        assertEquals(true, Wireless.signedOnly(hasSaved = true, pairedByCode = true))
+        assertEquals(false, Wireless.mayChange(quiet = true, hasSaved = true))   // the 10 s background check can't rewrite it
+        assertEquals(true, Wireless.mayChange(quiet = false, hasSaved = true))   // TEST can
+        assertEquals(true, Wireless.mayChange(quiet = true, hasSaved = false))   // a new truck takes the first answer
+    }
+
+    @Test fun reconnectAsksAgainAndSpotsAGonePhone() {
+        assertEquals(false, Wireless.shouldInvite(now = 14_000, busyAt = 10_000, invitedAt = 0))  // just ended: settle 5 s
+        assertEquals(false, Wireless.shouldInvite(now = 20_000, busyAt = 0, invitedAt = 12_000))  // asked 8 s ago
+        assertEquals(true, Wireless.shouldInvite(now = 20_000, busyAt = 0, invitedAt = 0))        // Retry clears both
+        assertEquals(false, Wireless.phoneGone(sincePing = 1_700, sinceStart = 90_000))  // longest normal gap
+        assertEquals(true, Wireless.phoneGone(sincePing = 5_001, sinceStart = 90_000))
+        assertEquals(false, Wireless.phoneGone(sincePing = -1, sinceStart = 30_000))     // first-time setup screens
+        assertEquals(true, Wireless.phoneGone(sincePing = -1, sinceStart = 60_001))
+    }
 }

@@ -316,9 +316,7 @@ class BridgeService : Service() {
         val car = carIp() ?: return false.also { if (!quiet) { lastCheck = "Wi-Fi check: the truck's hotspot is off"; say(lastCheck!!) } }
         val s = Settings(this)
         val saved = s.wifi()
-        // Once a phone has paired by code, only an answer signed with the code may be trusted: any device on the
-        // hotspot could answer first with its own details. A brand-new truck has nothing to check against yet.
-        val signedOnly = saved != null && s.pairedByCode
+        val signedOnly = Wireless.signedOnly(saved != null, s.pairedByCode)
         val code = s.pairCode
         val replies = java.util.concurrent.ConcurrentHashMap<Socket, String>()
         val ask = { so: Socket ->
@@ -338,9 +336,7 @@ class BridgeService : Service() {
         if (reply == null && quiet) return false
         val (found, checked) = Wireless.checkSetup(reply, saved)
             .let { if (reply == null && signedOnly) it.first to "Wi-Fi check: no answer signed with this truck's pairing code. Is AutoBridge Phone open on the hotspot, with the pairing code (Settings) typed in?" else it }
-        // Only TEST or a brand-new truck may change saved details: on its own, a check could be answered by any
-        // device on the hotspot pretending to be the phone.
-        val fix = found?.takeIf { !quiet || saved == null }
+        val fix = found?.takeIf { Wireless.mayChange(quiet, saved != null) }
         val message = if (found != null && fix == null && saved != null)
             "Wi-Fi check: the hotspot ${Wireless.differences(found, saved).joinToString(" and ")} on your phone differs from the truck's; tap TEST in settings to use the phone's"
         else checked
@@ -416,7 +412,7 @@ class BridgeService : Service() {
             val send = invite ?: continue
             val now = System.currentTimeMillis()
             if (handle != 0L || searching.get()) { busyAt = now; continue }
-            if (now - busyAt < 5000 || now - invitedAt < 10_000) continue
+            if (!Wireless.shouldInvite(now, busyAt, invitedAt)) continue
             invitedAt = now
             say("No Android Auto: asking the phone to rejoin the hotspot")
             runCatching { send() }.onFailure { Log.i(TAG, "invite failed: $it") }
@@ -436,7 +432,7 @@ class BridgeService : Service() {
             val h = handle.takeIf { it != 0L } ?: return
             val since = Native.sincePingMs(h)  // -1 until the first ping
             if (since >= 0) pinged = true
-            if (since > PING_SILENCE_MS || (since < 0 && System.currentTimeMillis() - startedAt > FIRST_PING_MS)) {
+            if (Wireless.phoneGone(since, System.currentTimeMillis() - startedAt)) {
                 endSession()
                 say("Disconnected: the phone stopped answering (Wi-Fi lost?)")
                 busyAt = 0  // ask the phone to rejoin right away, not after the usual 5 s settle
@@ -603,7 +599,7 @@ class BridgeService : Service() {
                 "Screen: ${s.viewW}x${s.viewH}, video: ${video?.let { "${it.codecW}x${it.codecH}" } ?: "not connected"}, H.265 ${if (s.hevcFailed) "failed in this version" else "allowed"}",
                 "GPS: ${if (gpsAllowed()) "allowed" else "not allowed"}, voice button: ${VoiceAssistant.status(this)}",
                 "Truck: $latestTruck",
-                "Route: ${ClusterNav.route}, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}",
+                "Route: ${if (ClusterNav.route.active) "active" else "none"}, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}",
                 "Status: " + synchronized(this) { recent.joinToString(" | ") },
                 "Car permissions: ${TruckProbe.permissions(this)}",
                 "Android Auto size: ${if (s.aaDpi > 0) "${s.aaDpi}" else "Auto ${Display.dpi(this)}"}, hidden icons ${s.aaHidden} (1 clock, 2 signal, 4 battery)",
@@ -697,6 +693,7 @@ class BridgeService : Service() {
         val make = read(VehiclePropertyIds.INFO_MAKE)
         // GM reports its internal code: name the truck the way the owner would.
         val model = read(VehiclePropertyIds.INFO_MODEL).let { if (it == "BT1CG") "Sierra EV Denali" else it }
+        if (make.isNotEmpty()) { prefs.make = make; prefs.model = model }
         return arrayOf(make, model, read(VehiclePropertyIds.INFO_MODEL_YEAR))
             .also { Log.i(TAG, "truck for Android Auto: ${it.joinToString(" ").ifBlank { "not shared" }}") }
     }
@@ -798,10 +795,12 @@ class Settings(private val context: Context) {
     companion object {
         /** Only the Silverado EV's screen is this wide; the Sierra EV's is nearly square. */
         fun wide(c: Context) = c.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
-        /** A Silverado EV gets GM's Chevrolet look ([Gm]); a Sierra keeps the black, red-lamp one. GM's make decides;
-         *  a wide screen (only the Silverado EV's) settles it while the car service hasn't answered. */
-        fun silverado(c: Context) = silverado(BridgeService.instance?.carInfo?.get(0) ?: "", wide(c))
-        fun silverado(make: String, wide: Boolean) = make.contains("chev", ignoreCase = true) || (!make.contains("gmc", ignoreCase = true) && wide)
+        /** A Silverado EV gets GM's Chevrolet look ([Gm]); every other car the black, red-lamp one. The make decides (saved
+         *  the first time the car shares it, so every screen agrees from the start); a wide screen only before that. */
+        fun silverado(c: Context) = silverado(Settings(c).make, wide(c))
+        fun silverado(make: String, wide: Boolean) = if (make.isBlank()) wide else make.contains("chev", ignoreCase = true)
+        /** The Sierra's name and picture: a GMC, or any car before it has shared its make. */
+        fun sierra(c: Context) = Settings(c).make.let { it.isBlank() || it.contains("gmc", ignoreCase = true) } && !silverado(c)
         // Android Auto's session_configuration bits (ServiceDiscoveryResponse field 13)
         const val HIDE_CLOCK = 1
         const val HIDE_SIGNAL = 2
@@ -832,9 +831,12 @@ class Settings(private val context: Context) {
 
     /** The truck bar under Android Auto (settings page). */
     // commit(), not apply(): changing these restarts the process right after (SettingsPanel), which would lose a pending write.
-    // Off by default on a wide screen (Silverado EV): GM's own bar already takes the bottom there.
-    // Always off on a Silverado: GM's own bar is there, and its page has no switch (an old saved "on" can't stick).
-    var barEnabled: Boolean get() = !silverado(context) && p.getBoolean("bar", !wide); set(v) { p.edit().putBoolean("bar", v).commit() }
+    // Only on a tall screen like the Sierra's: a wide, short one (Silverado EV and any car like it) never gets the bar,
+    // and has no switch for it (an old saved "on" can't stick).
+    var barEnabled: Boolean get() = !wide && p.getBoolean("bar", true); set(v) { p.edit().putBoolean("bar", v).commit() }
+    /** The car's make and model as it last shared them ("" until then). */
+    var make: String get() = p.getString("make", "") ?: ""; set(v) = p.edit().putString("make", v).apply()
+    var model: String get() = p.getString("model", "") ?: ""; set(v) = p.edit().putString("model", v).apply()
     /** The truck's own status bar at the top (settings page); off gives Android Auto that space too. */
     var statusBarShown: Boolean get() = p.getBoolean("statusBar", true); set(v) { p.edit().putBoolean("statusBar", v).commit() }
     /** Offer the sharper H.265 1440p picture (settings page); off forces the proven 1080p. */

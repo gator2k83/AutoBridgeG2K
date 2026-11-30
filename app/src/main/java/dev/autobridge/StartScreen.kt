@@ -45,7 +45,9 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
     private var roll = 0f; private var rollFrom = 0f; private var rollTo = 0f; private var rollAt = 0L
     private var logAt = 0L
 
-    private val k0 = resources.displayMetrics.widthPixels / 2012f
+    // Width-scaled like the mockup; a shorter screen than the Sierra's (wide, short) is held to its height so the buttons fit.
+    // Silverado unchanged.
+    private val k0 = resources.displayMetrics.let { if (Settings.silverado(c)) it.widthPixels / 2012f else minOf(it.widthPixels / 2012f, it.heightPixels / 1650f) }
     private val scene = Scene()
     private val gear = IconButton(true).apply { contentDescription = "Settings"; setOnClickListener { onSettings() } }
     private val logBtn = IconButton(false).apply { contentDescription = "Send the log to the phone"; setOnClickListener { onLog() } }

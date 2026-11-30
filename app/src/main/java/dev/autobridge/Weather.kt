@@ -39,6 +39,9 @@ object Weather {
 
     @Volatile var forecast: Forecast? = null
         private set
+    /** Why there's no forecast yet ("No location yet", "No internet"), or "" while fetching. */
+    @Volatile var problem = ""
+        private set
     /** Called on the main thread after a new forecast arrives. */
     var onUpdate: (() -> Unit)? = null
     private var askedAt = 0L
@@ -69,19 +72,23 @@ object Weather {
     fun temp(c: Double, fahrenheit: Boolean) = (if (fahrenheit) c * 9 / 5 + 32 else c).roundToInt()
 
     /** The driver display's 5 days. */
-    fun days(fahrenheit: Boolean): List<Day> = forecast?.days.orEmpty().take(5).mapIndexed { i, d ->
+    fun days(fahrenheit: Boolean): List<Day> = upcoming(forecast).take(5).mapIndexed { i, d ->
         Day(if (i == 0) "Today" else d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US), icon(d.code), temp(d.high, fahrenheit), temp(d.low, fahrenheit))
     }
+
+    /** The forecast's days from today on: a forecast kept from yesterday (no signal) doesn't call yesterday "Today". */
+    fun upcoming(f: Forecast?, today: LocalDate = LocalDate.now()) = f?.days.orEmpty().filter { !it.date.isBefore(today) }
 
     /** Fetches a new forecast when the last is [maxAge]+ old (5 minutes after a failure). Main thread; the fetch runs on its own. */
     fun refresh(c: Context, maxAge: Long = 30 * 60_000L) {
         val now = System.currentTimeMillis()
         if (busy || now - askedAt < if (forecast == null) 5 * 60_000L else maxAge) return
+        askedAt = now  // also without a location: the driver card asks every second
         val loc = runCatching {
             val lm = c.getSystemService(LocationManager::class.java)
             lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
-        }.getOrNull() ?: return
-        askedAt = now; busy = true
+        }.getOrNull() ?: run { problem = "No location yet"; main.post { onUpdate?.invoke() }; return }
+        busy = true; problem = ""
         val lat = (loc.latitude * 100).roundToInt() / 100.0; val lon = (loc.longitude * 100).roundToInt() / 100.0  // about 1 km: the right town
         val vars = "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,pressure_msl,visibility,wind_speed_10m,wind_direction_10m,precipitation,weather_code"
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=$vars&hourly=$vars,precipitation_probability" +
@@ -96,11 +103,12 @@ object Weather {
                 val alerts = if ((a?.countryCode ?: Locale.getDefault().country) != "US") emptyList()
                     else runCatching { alerts(get("https://api.weather.gov/alerts/active?point=$lat,$lon")) }
                         .onFailure { Log.w("AutoBridge", "weather: no alerts: $it") }.getOrDefault(emptyList())
-                forecast = Forecast(f.now, f.days, f.hours, f.quarters, place, alerts, lat, lon)
+                forecast = Forecast(f.now, f.days, f.hours, f.quarters, place, alerts, lat, lon); problem = ""
                 Log.i("AutoBridge", "weather: ${f.days.size} days, ${f.hours.size} hours, ${alerts.size} alerts")
                 main.post { onUpdate?.invoke() }
             } catch (e: Exception) {
                 Log.w("AutoBridge", "weather: not fetched: $e")
+                problem = "No internet"; main.post { onUpdate?.invoke() }
             } finally { busy = false }
         }
     }

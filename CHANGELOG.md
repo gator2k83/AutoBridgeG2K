@@ -3,6 +3,18 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.44-dev (November 30, 2026, Dev AutoBridge only)
+- Settings (Sierra): only while parked. While driving, the settings dot, the bar's door and holding the dot for the EQ say "Park the truck to open settings"; driving off closes the page. A display change made before driving off no longer restarts Android Auto mid-drive: it applies the next time you close Settings while parked, or at the next connection.
+- Music after FM or another source: when the car gives the speakers back, AutoBridge asks for them again as soon as the phone plays, so the volume knob and ducking follow AutoBridge again.
+- Driver display (Sierra): paused or stopped music hands the space back to the weather; a call still shows the call, and the song comes back when it plays. The song's wave line only rolls while parked.
+- Truck bar: the gear letter shows small under the speed while moving. Holding P only opens the weather if the truck is still in Park when the ring fills.
+- Weather: says "No location yet" or "No internet" instead of waiting forever; a forecast kept from yesterday no longer calls yesterday "Today"; one over an hour old shows this hour's forecast and "Updated" with its time. Dimmed white on the weather card too, and its map is freed when it closes.
+- Ready for other cars: the car's make is saved the first time it's shared, so every screen agrees on which truck this is; a wide screen only decides before that. Another wide car no longer gets the Silverado look, and other cars show their own model name in Settings. The truck bar (and hold P) shows only on a tall screen like the Sierra's. The start screen buttons, weather card and bar fit other screen shapes; the Sierra looks the same.
+- The low-battery colour on the Settings page matches the bar's red.
+- Logs no longer include the route's destination or road names.
+- Pairing: new codes are 16 letters (older trucks keep their 12-letter code; both work). The phone relay takes only a few connections at a time on each port.
+- Build: the native downloads (Boost, OpenSSL, protoc) are checked against pinned SHA-256 hashes.
+
 ## 0.8.43-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Weather card map: no more blinking black squares. The map shows about 60 pieces but kept only 40, so pieces pushed each other out and reloaded.
 
