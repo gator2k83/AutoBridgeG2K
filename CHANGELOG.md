@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.46-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Sierra EQ while driving: Custom 1–3 work again, to load a saved curve; saving one (press and hold) still waits until you park.
+
 ## 0.8.45-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Sierra EQ while driving: the floating gear turns into the EQ icon, and a tap opens just the equalizer (so does the bar's door). Only the presets and the Android Auto button work; the pencil, EQ on/off, colours, crossover, mono bass, Custom 1–3 and the settings gear are dimmed until you park. Closing it goes straight back to Android Auto. An EQ already open when you drive off stays open, presets only.
 

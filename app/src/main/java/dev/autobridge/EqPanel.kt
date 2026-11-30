@@ -55,7 +55,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     private val slots: List<View> = (1..SLOTS).map { n ->
         (if (gm) Gm.item(context, k, null, "Custom $n", 44f) { load(n) }
         else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)) })
-            .apply { setOnLongClickListener { store(n, this); true } }
+            .apply { setOnLongClickListener { if (!gm && driving()) false else { store(n, this); true } } }  // Sierra driving: load only, no saving
     }
 
     init {
@@ -208,11 +208,11 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         Lamp.lit(adjust, shown); adjust.alpha = if (driving()) 0.4f else 1f
         adjust.isEnabled = !driving()  // while driving: no press spring, no click sound, nothing happens (a disabled view gets no touches)
         adjust.contentDescription = if (driving()) "Edit bands, parked only" else "Edit bands, ${if (shown) "shown" else "hidden"}"
-        // Sierra while driving: only the presets and Android Auto answer a tap.
+        // Sierra while driving: only the presets, Custom 1–3 (load, not save) and Android Auto answer a tap.
         val lock = !gm && driving()
-        (listOf(colors, power, crossover, mono, back) + slots).forEach { it.isEnabled = !lock; it.alpha = if (lock) 0.4f else 1f }
+        listOf(colors, power, crossover, mono, back).forEach { it.isEnabled = !lock; it.alpha = if (lock) 0.4f else 1f }
         hint.text = when {
-            lock -> "Driving: presets only. Park the truck for the rest."
+            lock -> "Driving: presets and Custom only. Park the truck for the rest."
             driving() -> "Park the truck to adjust the bands."
             !shown -> "Tap the pencil to show the bands."
             else -> "Drag a band up or down. Changes music only; for the cleanest sound, keep the truck's own Bass, Mid and Treble centered."
