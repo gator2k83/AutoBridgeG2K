@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.45-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Sierra EQ while driving: the floating gear turns into the EQ icon, and a tap opens just the equalizer (so does the bar's door). Only the presets and the Android Auto button work; the pencil, EQ on/off, colours, crossover, mono bass, Custom 1–3 and the settings gear are dimmed until you park. Closing it goes straight back to Android Auto. An EQ already open when you drive off stays open, presets only.
+
 ## 0.8.44-dev (November 30, 2026, Dev AutoBridge only)
 - Settings (Sierra): only while parked. While driving, the settings dot, the bar's door and holding the dot for the EQ say "Park the truck to open settings"; driving off closes the page. A display change made before driving off no longer restarts Android Auto mid-drive: it applies the next time you close Settings while parked, or at the next connection.
 - Music after FM or another source: when the car gives the speakers back, AutoBridge asks for them again as soon as the phone plays, so the volume knob and ducking follow AutoBridge again.

@@ -19,11 +19,25 @@ class SettingsDot(c: Context, k: Float, private val onOpen: () -> Unit, private 
     private val size = (112 * k).roundToInt()
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
 
+    private val silverado = Settings.silverado(c.applicationContext)
+    private val gear = Gear(c)
+    private val eq = SettingsPanel.GlyphView(c, SettingsPanel.Glyph.EQ)
+
     init {
         // No disc behind it: just the gear, with a soft shadow so it still reads over a light map.
-        addView(Gear(c), LayoutParams(-1, -1))
-        contentDescription = "AutoBridge settings"
+        addView(gear, LayoutParams(-1, -1))
+        val m = (size * 0.2f).roundToInt()
+        addView(eq, LayoutParams(-1, -1).apply { setMargins(m, m, m, m) })
         layoutParams = LayoutParams(size, size)
+        moving()
+    }
+
+    /** Sierra: while driving it's the EQ's icon, since a tap then opens only the EQ (presets only). */
+    fun moving() {
+        val driving = !silverado && BridgeService.instance?.moving != false  // unknown counts as driving
+        gear.visibility = if (driving) GONE else VISIBLE
+        eq.visibility = if (driving) VISIBLE else GONE
+        contentDescription = if (driving) "Equalizer presets" else "AutoBridge settings"
     }
 
     /** Puts the gear where it was left, once the screen has a size. */

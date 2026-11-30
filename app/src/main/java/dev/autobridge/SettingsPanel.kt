@@ -77,7 +77,10 @@ class SettingsPanel(
         visibility = GONE
         if (silverado) buildGm() else buildSierra()
         addView(eqPanel, LayoutParams(-1, -1))  // on top of the settings page when open
-        eqPanel.onClosed = { settingsPage.visibility = VISIBLE; refresh(); if (!silverado) onEq(false) }  // the Equalizer light follows the EQ switch
+        eqPanel.onClosed = {  // the Equalizer light follows the EQ switch
+            if (!silverado) onEq(false)
+            if (locked()) close() else { settingsPage.visibility = VISIBLE; refresh() }  // driving: no settings page under the EQ
+        }
     }
 
     private fun buildSierra() {
@@ -292,18 +295,17 @@ class SettingsPanel(
     /** The page closed (the start screen underneath starts drawing again). */
     var onClosed = {}
 
-    /** Sierra: the whole page (EQ too) is for parked only; unknown counts as driving. */
+    /** Sierra: settings are for parked only, so driving gets just the EQ's presets; unknown counts as driving. */
     private fun locked() = !silverado && BridgeService.instance?.moving != false
 
-    fun open(): Boolean {
-        if (locked()) { toast("Park the truck to open settings"); return false }
+    fun open() {
         if (!shapeChanged) shapeAtOpen = shape()  // a change left by driving off still applies on the next close
         visibility = VISIBLE; refresh(); showTruck(BridgeService.latestTruck)
-        return true
+        if (locked() && eqPanel.visibility != VISIBLE) openEqPage()
     }
 
     /** Straight to the equalizer (press and hold on the floating gear); its gear and Android Auto buttons work as usual. */
-    fun openEq() { if (open()) openEqPage() }
+    fun openEq() { open(); if (eqPanel.visibility != VISIBLE) openEqPage() }
 
     /** The settings that change Android Auto's shape; a tile tapped on and back off changes nothing. */
     private fun shape() = listOf<Any>(s.barEnabled, s.statusBarShown, s.hevcEnabled, s.aaDpi, s.aaHidden, s.driverMap)
@@ -318,11 +320,11 @@ class SettingsPanel(
     }
 
     /** True if the page was open (so Back closes it instead of leaving AutoBridge). */
-    /** The truck started or stopped moving: the EQ hides its knobs while driving. Sierra: driving off closes the page,
+    /** The truck started or stopped moving: the EQ hides its knobs while driving. Sierra: driving off closes the settings page (an open EQ stays, presets only),
      *  without the restart a shape change needs (that waits for the next close, or the next connection). */
     fun movingChanged() {
         eqPanel.refresh()
-        if (locked() && visibility == VISIBLE) { eqPanel.close(); visibility = GONE; onClosed() }
+        if (locked() && visibility == VISIBLE && eqPanel.visibility != VISIBLE) { visibility = GONE; onClosed() }  // the EQ stays, presets only
     }
 
     /** See [EqPanel.shown]. */

@@ -48,6 +48,10 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     }
     private val aa: View = if (gm) Gm.item(context, k, Gm.Icon.AA, "Android Auto", 40f, 92) { toAndroidAuto() } else icon(SettingsPanel.Glyph.AA, momentary = true) { toAndroidAuto() }
     private val hint = text(26f, MUTED)
+    private val back = GearView(context).apply {
+        contentDescription = "Settings"; setPadding(px(37), px(22), px(37), px(30))
+        Lamp.style(this, k, px(20).toFloat()); setOnClickListener { close() }
+    }
     private val slots: List<View> = (1..SLOTS).map { n ->
         (if (gm) Gm.item(context, k, null, "Custom $n", 44f) { load(n) }
         else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)) })
@@ -116,10 +120,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 addView(crossover, LinearLayout.LayoutParams(px(190), px(110)).apply { marginStart = px(22) })
                 addView(mono, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
                 // Back to settings: a gear, last in the row.
-                addView(GearView(context).apply {
-                    contentDescription = "Settings"; setPadding(px(37), px(22), px(37), px(30))
-                    Lamp.style(this, k, px(20).toFloat()); setOnClickListener { close() }
-                }, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
+                addView(back, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
             })
             addView(text(26f, MUTED).apply { text = "PRESETS"; letterSpacing = 0.22f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(48); bottomMargin = px(18) })
             addView(LinearLayout(context).apply {
@@ -207,7 +208,11 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         Lamp.lit(adjust, shown); adjust.alpha = if (driving()) 0.4f else 1f
         adjust.isEnabled = !driving()  // while driving: no press spring, no click sound, nothing happens (a disabled view gets no touches)
         adjust.contentDescription = if (driving()) "Edit bands, parked only" else "Edit bands, ${if (shown) "shown" else "hidden"}"
+        // Sierra while driving: only the presets and Android Auto answer a tap.
+        val lock = !gm && driving()
+        (listOf(colors, power, crossover, mono, back) + slots).forEach { it.isEnabled = !lock; it.alpha = if (lock) 0.4f else 1f }
         hint.text = when {
+            lock -> "Driving: presets only. Park the truck for the rest."
             driving() -> "Park the truck to adjust the bands."
             !shown -> "Tap the pencil to show the bands."
             else -> "Drag a band up or down. Changes music only; for the cleanest sound, keep the truck's own Bass, Mid and Treble centered."
