@@ -447,10 +447,10 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         private const val S_FAIL = 0xFFFF5A5A.toInt()
         private const val PIP_OFF = 0xFF24324A.toInt()
 
-        /** Lines that aren't about connecting (screenshots, logs, audio): shown in the log, ignored for the steps. */
         /** No hotspot details on the truck yet: shown as the Wi-Fi step's problem, with what to do. */
         const val NO_WIFI = "Open AutoBridge Phone on the truck's hotspot and type its password, or tap Settings, then Edit."
 
+        /** Lines that aren't about connecting (screenshots, logs, audio): shown in the log, ignored for the steps. */
         private val ASIDE = listOf("Screenshot", "Log saved", "log to the phone", "logs can't be sent", "took the speakers", "Sharper picture")
 
         /** Which step the connection is on, and the line that stopped it (null while it's going fine). */

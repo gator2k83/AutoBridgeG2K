@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.LinearGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.util.TypedValue

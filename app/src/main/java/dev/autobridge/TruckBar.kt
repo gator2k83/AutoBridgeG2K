@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -25,7 +24,7 @@ object BarText {
     data class Bar(
         val gear: String, val gearWord: String,
         val range: String, val rangeUnit: String, val energy: String,
-        val mid: String, val midUnit: String, val midLabel: String,          // speed
+        val mid: String,                                                     // speed
         val timeLeft: String, val timeLabel: String,                         // while charging: "1 h 45 min", "to 80%"
         val charging: Boolean,
         val meterLeft: String, val meterCenter: String, val meterRight: String,
@@ -64,7 +63,7 @@ object BarText {
             rangeUnit = if (miles) "mi" else "km",
             energy = t.batteryWh?.let { "${(it / 1000).roundToInt()}" + (t.capacityWh?.let { c -> " / ${(c / 1000).roundToInt()}" } ?: "") + " kWh" } ?: "",
             mid = t.speedMs?.let { "${(it * if (miles) 2.23694f else 3.6f).roundToInt()}" } ?: NONE,
-            midUnit = if (miles) "mph" else "km/h", midLabel = "Speed", timeLeft = "", timeLabel = "", charging = t.charging,
+            timeLeft = "", timeLabel = "", charging = t.charging,
             meterLeft = "", meterCenter = "", meterRight = "", meterFrom = 0f, meterTo = 0f, meterMark = -1f,
             meterTone = Tone.GOOD, power = NONE, powerTone = Tone.NORMAL, caption = "",
             brakeOn = t.parkingBrake == true,
@@ -148,7 +147,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
             gap()
             // Range in a ring, the battery's kWh under it; a tap brings the driver map back after GM's page switches.
             addView(rangeIcon.apply { setOnClickListener { BridgeService.instance?.showDriverMap() } }, LinearLayout.LayoutParams(icon, icon))
-            // The port only while it's open: when hidden, the meter takes its room. Speed is inside the gear icon.
+            // The port only while it's open, plugged in or charging; otherwise the trip gauge takes its place. Speed is inside the gear icon.
             gap()
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL

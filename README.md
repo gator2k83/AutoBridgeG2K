@@ -25,8 +25,8 @@ Android Auto talks to the relay on its own phone and the truck connects out to t
   and Media card, steering-wheel media keys, the truck's GPS for Maps, EV plug types
   (J1772, CCS1, Tesla NACS) for charger search, and the voice button for Google Assistant.
 - **Truck bar** under Android Auto, black like the truck's own screens: a gear icon (red brackets
-  when the parking brake is on), range, energy, speed, a regen/power meter, the charge door
-  (closed, open, plugged in, charging) and the battery ring. While charging it shows charging power
+  when the parking brake is on, with your speed inside it), range, energy, a regen/power meter, a trip
+  gauge (the charge door instead while it's open, plugged in or charging) and the battery ring. While charging it shows charging power
   with the time left to your charge limit, counting down. It uses the truck's own units (miles, °F).
 - **Logs** sent to your phone with one tap, for troubleshooting.
 - Starts with the truck, and keeps the truck's real driving state, so Android Auto's driving
@@ -60,7 +60,7 @@ Android Auto talks to the relay on its own phone and the truck connects out to t
 
 ## Everyday use
 
-- **Settings:** tap the **charge door icon** on the truck bar. It's deliberately unmarked, so only
+- **Settings:** tap the **trip gauge** (or the **charge door icon** while it shows) on the truck bar. It's deliberately unmarked, so only
   you know it's a button. With the bar turned off, use the **Settings** button on AutoBridge's
   waiting screen (shown when Android Auto isn't connected). **Android Auto** (or the back gesture)
   returns to Android Auto; **Exit** stops AutoBridge and closes it until you open it again.
@@ -152,7 +152,7 @@ Tests: `./gradlew :app:testDebugUnitTest :phone:testDebugUnitTest`.
 - Android Auto's own driving restrictions stay on: AutoBridge reports the truck's real driving
   state. Don't change that.
 - GM can change what third-party apps may do in a software update; features may stop working.
-- Not included: wired (USB) Android Auto, CarPlay, and the map on the driver display.
+- Not included: wired (USB) Android Auto and CarPlay.
 
 ## License
 

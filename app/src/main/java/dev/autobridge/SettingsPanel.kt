@@ -3,11 +3,9 @@ package dev.autobridge
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -325,12 +323,8 @@ class SettingsPanel(
 
     /** Also called when Android Auto starts or stops and after the hotspot details change, while the page is open. */
     fun refresh() {
-        // The Sierra picture and name, or the Silverado's name (no Silverado picture yet). GM's make decides;
-        // a wide screen (only the Silverado EV's) settles it while the car service hasn't answered.
-        val first = if (silverado) "SILVERADO" else "SIERRA"
-        truckName.text = SpannableStringBuilder("$first EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, first.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-        truckName.setTextSize(TypedValue.COMPLEX_UNIT_PX, (if (silverado) 56f else 76f) * k)  // the longer name on one line
-        truckPicture.visibility = if (silverado) GONE else VISIBLE
+        // The Sierra page's name; the Silverado page (buildGm) has its own.
+        truckName.text = SpannableStringBuilder("SIERRA EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         if (visibility != VISIBLE) return
         tiles.forEach { it() }
         iconLamps.forEach { it() }
