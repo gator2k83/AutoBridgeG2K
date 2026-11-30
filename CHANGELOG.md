@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.43-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Weather card map: no more blinking black squares. The map shows about 60 pieces but kept only 40, so pieces pushed each other out and reloaded.
+
 ## 0.8.42-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Weather card map: OpenStreetMap's own street map, darkened in the app (CARTO's dark map now needs an API key and showed "API KEY REQUIRED" over the map). Sharper too: zoom 8 streets under the zoom 7 radar.
 - Weather uses the truck's location rounded to about 1 km instead of 10 km, so the right town shows (Port St. Lucie, not Fort Pierce) and the pin and forecast are local.

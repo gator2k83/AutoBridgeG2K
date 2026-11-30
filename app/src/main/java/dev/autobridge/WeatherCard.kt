@@ -487,9 +487,10 @@ class WeatherCard(c: Context) : FrameLayout(c) {
         val main = Handler(Looper.getMainLooper())
         val pool = Executors.newFixedThreadPool(3)
         val pending: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-        // About 30 tiles fill the map; 40 keeps them without refetching (~12 MB: the street map at 16-bit).
+        // Up to ~60 tiles fill the map (45 street at zoom 8, 15 radar). Fewer kept than shown made them evict each other
+        // and blink black while refetching. 120 holds a full map plus a newer radar frame (~15 MB).
         val tiles = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
-            override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>) = size > 40
+            override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>) = size > 120
         }
     }
 }
