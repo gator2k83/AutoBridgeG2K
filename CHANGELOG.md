@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.22 (not released yet, truck app only)
+- Silverado EV: new start screen in GM's Chevrolet look. One wide box near the top with "Waiting for your phone" and Settings inside it, the phone and the truck on a dotted line that lights blue, the step card rolling on the line, and the status lines underneath. Nothing sits near the bottom edge. The line under the box now changes with the card, not before it. The Sierra's start screen is unchanged.
+- Nightly audit fixes: the Wi-Fi check reads at most 1 KB from each answer (a device on the hotspot could crash the truck app with endless data); the driver card stops searching every app once a second when the truck has no copy of the playing app; the driver card's song wave redraws 30 times a second instead of 60.
+
 ## 0.8.21 (November 29, 2026, truck app only)
 - Driver map card: on a phone call, the caller's name (and photo when the phone sends one) and how long you've been talking take the music's place; "Incoming call" while it rings.
 - Driver map card: before anything has played, the next 5 days' weather (from Open-Meteo, using the truck's location rounded to about 10 km).

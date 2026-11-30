@@ -22,7 +22,8 @@ import kotlin.math.sin
  * The screen while Android Auto comes up: the phone and the truck on a dotted line, one step card rolling
  * in a box on that line (Bluetooth → Wi-Fi → Phone app → Android Auto → Picture), and the last few status
  * lines rolling underneath. A failed step turns red and shows what to do, with Retry and Send log.
- * Drawn in the 2048-wide design of the mock (promo/v0.8/startup.html) and scaled to fit.
+ * Drawn in the 2048-wide design of the mock (promo/v0.8/startup.html) and scaled to fit. The Silverado EV gets
+ * its own layout for its wide, short screen in GM's Chevrolet look (promo/v0.8/startup-silverado.html, 2629 x 847).
  */
 @SuppressLint("ViewConstructor")
 class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> Unit, private val onRetry: () -> Unit) : FrameLayout(c) {
@@ -46,14 +47,19 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
     private var logAt = 0L
 
     private val k0 = resources.displayMetrics.widthPixels / 2012f
+    /** Silverado EV: its own layout and GM's Chevrolet look. The Sierra's stays as it was. */
+    private val silverado = Settings.silverado(c)
+    private val ks = resources.displayMetrics.widthPixels / 2629f
     private val scene = Scene()
-    private val gear = IconButton(true).apply { contentDescription = "Settings"; setOnClickListener { onSettings() } }
-    private val logBtn = IconButton(false).apply { contentDescription = "Send the log to the phone"; setOnClickListener { onLog() } }
-    private val retry = Lamp.button(c, k0, "Retry", 36f) { onRetry() }
-    private val send = Lamp.button(c, k0, "Send log", 36f) { onLog() }
+    private val gear: View = if (silverado) Gm.item(c, ks, Gm.Icon.GEAR, "Settings", 26f, 58) { onSettings() }
+        else IconButton(true).apply { contentDescription = "Settings"; setOnClickListener { onSettings() } }
+    private val logBtn: View = if (silverado) Gm.item(c, ks, Gm.Icon.LOG, "Log", 26f, 58) { onLog() }.apply { contentDescription = "Send the log to the phone" }
+        else IconButton(false).apply { contentDescription = "Send the log to the phone"; setOnClickListener { onLog() } }
+    private val retry: View = if (silverado) Gm.item(c, ks, null, "Retry", 36f) { onRetry() }.apply { lit = true } else Lamp.button(c, k0, "Retry", 36f) { onRetry() }
+    private val send: View = if (silverado) Gm.item(c, ks, null, "Send log", 36f) { onLog() }.apply { lit = true } else Lamp.button(c, k0, "Send log", 36f) { onLog() }
 
     init {
-        setBackgroundColor(BLACK)
+        if (silverado) background = Gm.Glass() else setBackgroundColor(BLACK)
         addView(scene, LayoutParams(-1, -1))
         for (v in listOf(logBtn, gear, retry, send)) addView(v, LayoutParams(0, 0))
         showButtons()
@@ -131,9 +137,15 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
-        k = min(w / 2048f, h / 1650f); ox = (w - 2048 * k) / 2; oy = (h - 1650 * k) / 2 - 220 * k
-        place(logBtn, 1502, 250, 142, 104); place(gear, 1665, 232, 200, 140)
-        place(retry, 1175, 1304, 220, 112); place(send, 1419, 1304, 290, 112)  // wide enough for "Send log"
+        if (silverado) {  // the mock's 2629 x 847, from the top: nothing near the bottom edge
+            k = min(w / 2629f, h / 847f); ox = (w - 2629 * k) / 2; oy = 0f
+            place(logBtn, 1949, 80, 150, 150); place(gear, 2109, 80, 150, 150)
+            place(retry, 1739, 440, 200, 120); place(send, 1959, 440, 200, 120)
+        } else {
+            k = min(w / 2048f, h / 1650f); ox = (w - 2048 * k) / 2; oy = (h - 1650 * k) / 2 - 220 * k
+            place(logBtn, 1502, 250, 142, 104); place(gear, 1665, 232, 200, 140)
+            place(retry, 1175, 1304, 220, 112); place(send, 1419, 1304, 290, 112)  // wide enough for "Send log"
+        }
         post { requestLayout() }
     }
 
@@ -183,7 +195,15 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             roll = rollFrom + (rollTo - rollFrom) * ease.getInterpolation(t)
             val on = if (ready) ((now - readyAt) / 500f).coerceIn(0f, 1f) else 0f
             val pulse = (sin(now / 1000.0 * Math.PI * 2) * 0.5 + 0.5).toFloat()
+            if (silverado) chevy(c, now, f, on, pulse) else sierra(c, now, f, on, pulse)
+            c.restore()
+            // 30 a second while a card rolls, the log slides or the badge turns blue; the slow 1 s lamp pulse needs only 15
+            val moving = t < 1f || (ready && on < 1f) || now - logAt < 280
+            removeCallbacks(tick)
+            if (isShown && !covered()) postDelayed(tick, if (moving) 33L else 66L)  // nothing runs while hidden or covered
+        }
 
+        private fun sierra(c: Canvas, now: Long, f: Boolean, on: Float, pulse: Float) {
             words(c, "ANDROID AUTO", 80f, 270f, 26f, LABEL, light, 0.24f)
             words(c, BridgeService.phoneName?.let { "Connecting to $it" } ?: "Waiting for your phone", 80f, 344f, 64f, WHITE, light)
             chamfer(c, 80f, 470f, 1785f, 1090f, 38f, OUTLINE)
@@ -193,9 +213,9 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             c.drawRoundRect(338f, 851f, 472f, 1069f, 18f, 18f, p); c.drawLine(390f, 867f, 420f, 867f, p)
             // dotted line, red up to where the connection has got
             val frac = if (ready) 1f else (state.step + if (f) 0f else 0.5f) / 5f
-            dashes(c, 500f, 1254f, DASH)
-            dashes(c, 500f, 500f + 754f * frac, if (f) FAIL else LAMP)
-            truck(c, on)
+            dashes(c, 500f, 1254f, 958f, DASH)
+            dashes(c, 500f, 500f + 754f * frac, 958f, if (f) FAIL else LAMP)
+            truck(c, on, 1274f, 875f, 1f)
 
             // the box on the line, and the card rolling inside it
             chamfer(c, 712f, 778f, 520f, 180f, 26f, BOX)
@@ -214,12 +234,74 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             }
 
             if (f) helpCard(c) else words(c, if (ready) "Android Auto is ready" else DOING[state.step] + "…", 972f, 1205f, 50f, WHITE, light, center = true)
-            logRows(c, now)
+            logRows(c, now, 80f, 1865f, 1610f, 1850f, 60f, 34f, 230f, 259f, 288f, 1580f, 5, 7f)
+        }
+
+        /** The Silverado's screen (promo/v0.8/startup-silverado.html): one wide box near the top, title and Settings inside it. */
+        private fun chevy(c: Canvas, now: Long, f: Boolean, on: Float, pulse: Float) {
+            words(c, "ANDROID AUTO", 330f, 44f, 26f, Gm.DIM, light, 0.24f)
+            rounded(c, 330f, 56f, 1969f, 560f, 22f, S_RULE, S_FILL)
+            words(c, BridgeService.phoneName?.let { "Connecting to $it" } ?: "Waiting for your phone", 380f, 136f, 56f, WHITE, light)
+
+            stroke(4f, DRAW)  // phone
+            c.drawRoundRect(626f, 243f, 734f, 417f, 14f, 14f, p); c.drawLine(668f, 256f, 692f, 256f, p)
+            val frac = if (ready) 1f else (state.step + if (f) 0f else 0.5f) / 5f
+            dashes(c, 780f, 1660f, 338f, S_DASH)
+            dashes(c, 780f, 780f + 880f * frac, 338f, if (f) S_FAIL else Gm.BLUE)  // the same dashes, lit blue
+            truck(c, on, 1690f, 262f, 0.94f)
+
+            rounded(c, 1054f, 168f, 520f, 170f, 18f, S_RULE, CARD_FILL)  // the card box rests on the line
+            c.save(); c.clipRect(1078f, 182f, 1550f, 322f)
+            for (i in 0 until 5) {
+                val y = 182f + (i - roll) * 170f
+                if (y > 322f || y + 140f < 182f) continue
+                chevyCard(c, i, y, f, pulse, on)
+            }
             c.restore()
-            // 30 a second while a card rolls, the log slides or the badge turns blue; the slow 1 s lamp pulse needs only 15
-            val moving = t < 1f || (ready && on < 1f) || now - logAt < 280
-            removeCallbacks(tick)
-            if (isShown && !covered()) postDelayed(tick, if (moving) 33L else 66L)  // nothing runs while hidden or covered
+            for (i in 0 until 5) {
+                p.style = Paint.Style.FILL
+                p.color = when { ready || i < state.step -> Gm.BLUE; i == state.step && f -> S_FAIL; i == state.step -> Gm.DIM; else -> PIP_OFF }
+                val x = 1314f - 140f + i * 56f
+                c.drawRoundRect(x, 362f, x + 44f, 367f, 2.5f, 2.5f, p)
+            }
+            // the line under the box follows the card, so the two never show different steps mid-roll
+            val shown = roll.roundToInt().coerceIn(0, 4)
+            if (f) chevyHelp(c) else words(c, if (ready) "Android Auto is ready" else DOING[shown] + "…", 1314f, 510f, 48f, WHITE, light, center = true)
+            logRows(c, now, 330f, 2299f, 640f, 790f, 50f, 32f, 470f, 498f, 520f, 1760f, 3, 6f)
+        }
+
+        private fun chevyCard(c: Canvas, i: Int, y: Float, f: Boolean, pulse: Float, on: Float) {
+            val bad = f && i == state.step
+            val done = ready || i < state.step
+            val dash = when { done -> Gm.BLUE; bad -> mix(0xFF4A0710.toInt(), S_FAIL, pulse); i == state.step -> mix(BLUE_DIM, Gm.BLUE, pulse); else -> BLUE_DIM }
+            p.style = Paint.Style.FILL; p.color = dash; c.drawRoundRect(1284f, y + 108f, 1344f, y + 113f, 2.5f, 2.5f, p)
+            if (i < 4) { words(c, STEPS[i], 1314f, y + 78f, 48f, if (bad) 0xFFFF8A8A.toInt() else WHITE, regular, center = true); return }
+            val label = "Android Auto"  // the last card: Android Auto's badge, grey until the picture comes, then blue
+            text.textSize = 48f; text.typeface = regular
+            val w = 72f + 20f + text.measureText(label); val x = 1314f - w / 2; val cy = y + 60f
+            p.color = mix(0xFF3A4152.toInt(), AA_BLUE, on); c.drawCircle(x + 36f, cy, 35f, p)
+            stroke(8f, mix(MUTED, WHITE, on))
+            c.drawPath(Path().apply { moveTo(x + 22f, cy + 14f); lineTo(x + 36f, cy - 14f); lineTo(x + 50f, cy + 14f) }, p)
+            words(c, label, x + 92f, y + 78f, 48f, mix(Gm.DIM, WHITE, on), regular)
+        }
+
+        private fun chevyHelp(c: Canvas) {
+            val why = state.failed ?: return
+            rounded(c, 430f, 410f, 1769f, 186f, 18f, 0x8CFF5A5A.toInt(), 0x593C0A10)
+            val title = when { why == NO_WIFI -> "Truck hotspot not set"; why.startsWith("Disconnected") -> "Android Auto disconnected"; else -> FAILED[state.step] }
+            words(c, title, 466f, 476f, 44f, 0xFFFF8A8A.toInt(), regular)
+            if (helpFor != why) {
+                text.textSize = 32f; text.typeface = light; text.color = 0xFFD6DBE3.toInt()
+                help = StaticLayout.Builder.obtain(why, 0, why.length, TextPaint(text), 1150).setLineSpacing(0f, 1.2f)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+                helpFor = why
+            }
+            c.save(); c.translate(466f, 496f); help?.draw(c); c.restore()
+        }
+
+        private fun rounded(c: Canvas, x: Float, y: Float, w: Float, h: Float, r: Float, edge: Int, fill: Int) {
+            p.style = Paint.Style.FILL; p.color = fill; c.drawRoundRect(x, y, x + w, y + h, r, r, p)
+            stroke(2f / k, edge); c.drawRoundRect(x + 1, y + 1, x + w - 1, y + h - 1, r, r, p)
         }
 
         private fun card(c: Canvas, i: Int, y: Float, f: Boolean, pulse: Float, on: Float) {
@@ -267,29 +349,31 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             c.save(); c.translate(244f, 1312f); help?.draw(c); c.restore()
         }
 
-        private fun logRows(c: Canvas, now: Long) {
-            val lh = 60f; val slide = lh * (1 - ((now - logAt) / 280f).coerceIn(0f, 1f))
-            c.save(); c.clipRect(80f, 1610f, 1865f, 1850f)
-            val shown = log.takeLast(5)
+        /** The newest lines at the bottom of [top]..[bottom], older ones fading as they rise. */
+        private fun logRows(c: Canvas, now: Long, left: Float, right: Float, top: Float, bottom: Float, lh: Float, size: Float,
+                            timeRight: Float, dotX: Float, textX: Float, textW: Float, rows: Int, dot: Float) {
+            val slide = lh * (1 - ((now - logAt) / 280f).coerceIn(0f, 1f))
+            c.save(); c.clipRect(left, top, right, bottom)
+            val shown = log.takeLast(rows)
             shown.forEachIndexed { idx, e ->
                 val age = shown.size - 1 - idx
-                val base = 1850f - lh * age + slide - 18f
+                val base = bottom - lh * age + slide - 18f
                 val color = if (e.kind == Console.Kind.FAIL) 0xFFFF6B78.toInt() else AGE[min(age, 3)]
-                e.atText?.let { words(c, it, 230f, base, 34f, 0xFF6D7277.toInt(), light, right = true) }
+                e.atText?.let { words(c, it, timeRight, base, size, 0xFF6D7277.toInt(), light, right = true) }
                 p.style = Paint.Style.FILL
                 p.color = when (e.kind) { Console.Kind.OK -> OK; Console.Kind.WAIT -> WAIT; Console.Kind.FAIL -> FAIL; Console.Kind.INFO -> MUTED }
-                c.drawCircle(259f, base - 11f, 7f, p)
-                text.textSize = 34f; text.typeface = light
-                val drawn = e.drawn ?: android.text.TextUtils.ellipsize(if (e.times > 1) "${e.text}  ×${e.times}" else e.text, text, 1580f,
+                c.drawCircle(dotX, base - size / 3, dot, p)
+                text.textSize = size; text.typeface = light
+                val drawn = e.drawn ?: android.text.TextUtils.ellipsize(if (e.times > 1) "${e.text}  ×${e.times}" else e.text, text, textW,
                     android.text.TextUtils.TruncateAt.END).toString().also { e.drawn = it }
-                words(c, drawn, 288f, base, 34f, color, light)
+                words(c, drawn, textX, base, size, color, light)
             }
             c.restore()
         }
 
         /** Sierra EV, side view facing right (the mock's drawing); the lamps light once connected. */
-        private fun truck(c: Canvas, on: Float) {
-            c.save(); c.translate(1274f, 875f)
+        private fun truck(c: Canvas, on: Float, x: Float, y: Float, scale: Float) {
+            c.save(); c.translate(x, y); c.scale(scale, scale)
             stroke(5f, DRAW)
             c.drawPath(Path().apply {
                 moveTo(14f, 128f); lineTo(14f, 74f); lineTo(124f, 74f); lineTo(152f, 30f); lineTo(236f, 30f); lineTo(278f, 64f); lineTo(316f, 69f)
@@ -314,10 +398,10 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             c.restore()
         }
 
-        private fun dashes(c: Canvas, from: Float, to: Float, color: Int) {
+        private fun dashes(c: Canvas, from: Float, to: Float, y: Float, color: Int) {
             p.style = Paint.Style.FILL; p.color = color
             var x = from
-            while (x < to) { c.drawRect(x, 958f, min(x + 18f, to), 962f, p); x += 34f }
+            while (x < to) { c.drawRect(x, y, min(x + 18f, to), y + 4f, p); x += 34f }
         }
 
         private fun chamfer(c: Canvas, x: Float, y: Float, w: Float, h: Float, cut: Float, edge: Int) {
@@ -354,6 +438,14 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         private const val OK = 0xFF3CF05A.toInt()
         private const val WAIT = 0xFFFFD21A.toInt()
         private const val AA_BLUE = 0xFF1A73E8.toInt()
+        // Silverado (GM's Chevrolet look)
+        private const val S_RULE = 0x24FFFFFF
+        private const val S_FILL = 0x06FFFFFF
+        private const val CARD_FILL = 0xD9081428.toInt()
+        private const val BLUE_DIM = 0xFF17345F.toInt()
+        private const val S_DASH = 0xFF3B4A63.toInt()
+        private const val S_FAIL = 0xFFFF5A5A.toInt()
+        private const val PIP_OFF = 0xFF24324A.toInt()
 
         /** Lines that aren't about connecting (screenshots, logs, audio): shown in the log, ignored for the steps. */
         /** No hotspot details on the truck yet: shown as the Wi-Fi step's problem, with what to do. */
