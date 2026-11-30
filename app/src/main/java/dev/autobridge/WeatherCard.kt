@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -188,7 +189,7 @@ class WeatherCard(c: Context) : FrameLayout(c) {
     private fun mapBox() = FrameLayout(context).apply {
         background = box(0xFF121417.toInt(), 18, EDGE); clipToOutline = true
         addView(map, LayoutParams(-1, -1))
-        addView(text(11, MUTED).apply { text = "© OpenStreetMap · © CARTO · Radar: RainViewer" },
+        addView(text(11, MUTED).apply { text = "© OpenStreetMap contributors · Radar: RainViewer" },
             LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(12), px(8)) })
         addView(LinearLayout(context).apply {
             background = box(0xEE0E1012.toInt(), 14, EDGE2); setPadding(px(16), px(14), px(16), px(14))
@@ -231,7 +232,7 @@ class WeatherCard(c: Context) : FrameLayout(c) {
 
     private fun deg(c: Double) = if (c.isNaN()) "—" else "${Weather.temp(c, f)}°"
     private fun amount(mm: Double) = when {
-        mm < 0.005 -> "0"; f -> "%.2f in".format(Locale.US, mm / 25.4); else -> "%.1f mm".format(Locale.US, mm)
+        mm < 0.005 -> if (f) "0 in" else "0 mm"; f -> "%.2f in".format(Locale.US, mm / 25.4); else -> "%.1f mm".format(Locale.US, mm)
     }
     private fun fmt(p: String) = DateTimeFormatter.ofPattern(p, Locale.US)
 
@@ -369,14 +370,22 @@ class WeatherCard(c: Context) : FrameLayout(c) {
     }
 
     /**
-     * A dark street map (CARTO, from OpenStreetMap) with RainViewer's latest radar over it, the truck's rough spot
-     * marked. Zoom 7: RainViewer's free radar goes no closer. Tiles are cached in memory for the app's life.
+     * OpenStreetMap's street map, turned dark, with RainViewer's latest radar over it and the truck's spot marked.
+     * Neither needs an account or key. Zoom 7 for the radar: its free tier goes no closer. Tiles stay in memory.
      */
     private inner class RadarMap : View(context) {
         private var lat = Double.NaN; private var lon = Double.NaN; private var label = ""
         @Volatile private var radar: String? = null
         private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val dst = RectF()
+        // Inverted, hue turned back (water stays blue, land goes near black), dimmed to 80%.
+        private val dark = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            val k = 0.8f; val h = floatArrayOf(-0.574f, 1.43f, 0.144f, 0.426f, 0.43f, 0.144f, 0.426f, 1.43f, -0.856f)
+            colorFilter = ColorMatrixColorFilter(FloatArray(20).also { m ->
+                for (i in 0..2) { for (j in 0..2) m[i * 5 + j] = -k * h[i * 3 + j]; m[i * 5 + 4] = 255 * k }
+                m[18] = 1f
+            })
+        }
 
         fun show(lat: Double, lon: Double, label: String) {
             if (lat == this.lat && lon == this.lon && label == this.label) return
@@ -395,23 +404,28 @@ class WeatherCard(c: Context) : FrameLayout(c) {
 
         override fun onDraw(c: Canvas) {
             if (lat.isNaN() || (lat == 0.0 && lon == 0.0)) return
-            val n = 1 shl ZOOM; val t = TILE_PX
+            // One world in screen pixels: zoom 8 at 256 px a tile (the street map, sharp) = zoom 7 at 512 (the radar).
+            val world = 256.0 * (1 shl 8)
             val r = Math.toRadians(lat)
-            val wx = (lon + 180) / 360 * n * t; val wy = (1 - ln(tan(r) + 1 / cos(r)) / PI) / 2 * n * t
+            val wx = (lon + 180) / 360 * world; val wy = (1 - ln(tan(r) + 1 / cos(r)) / PI) / 2 * world
             val pinX = width * 0.72f; val pinY = height * 0.42f
             val ox = wx - pinX; val oy = wy - pinY
-            val rad = radar
-            for (ty in floor(oy / t).toInt()..floor((oy + height) / t).toInt()) {
-                if (ty !in 0 until n) continue
-                for (tx in floor(ox / t).toInt()..floor((ox + width) / t).toInt()) {
-                    val x = tx.mod(n)
-                    dst.set((tx * t - ox).toFloat(), (ty * t - oy).toFloat(), (tx * t - ox + t).toFloat(), (ty * t - oy + t).toFloat())
-                    tile("https://a.basemaps.cartocdn.com/dark_all/$ZOOM/$x/$ty@2x.png", Bitmap.Config.RGB_565)?.let { c.drawBitmap(it, null, dst, p) }
-                    if (rad != null) tile("$rad/256/$ZOOM/$x/$ty/2/1_1.png", Bitmap.Config.ARGB_8888)?.let {
-                        p.alpha = 200; c.drawBitmap(it, null, dst, p); p.alpha = 255
+            fun grid(zoom: Int, url: (Int, Int) -> String, config: Bitmap.Config, paint: Paint) {
+                val n = 1 shl zoom; val t = world / n
+                for (ty in floor(oy / t).toInt()..floor((oy + height) / t).toInt()) {
+                    if (ty !in 0 until n) continue
+                    for (tx in floor(ox / t).toInt()..floor((ox + width) / t).toInt()) {
+                        val b = tile(url(tx.mod(n), ty), config) ?: continue
+                        dst.set((tx * t - ox).toFloat(), (ty * t - oy).toFloat(), (tx * t - ox + t).toFloat(), (ty * t - oy + t).toFloat())
+                        c.drawBitmap(b, null, dst, paint)
                     }
                 }
             }
+            // OpenStreetMap's own tiles (no key), turned dark here.
+            grid(8, { x, y -> "https://tile.openstreetmap.org/8/$x/$y.png" }, Bitmap.Config.RGB_565, dark)
+            val rad = radar
+            if (rad != null) grid(7, { x, y -> "$rad/256/7/$x/$y/2/1_1.png" }, Bitmap.Config.ARGB_8888, p.apply { alpha = 200 })
+            p.alpha = 255
             p.style = Paint.Style.STROKE; p.strokeWidth = px(5).toFloat(); p.color = LINE_RED
             c.drawCircle(pinX, pinY, px(13).toFloat(), p)
             p.style = Paint.Style.FILL; c.drawCircle(pinX, pinY, px(4).toFloat(), p)
@@ -429,7 +443,7 @@ class WeatherCard(c: Context) : FrameLayout(c) {
             pool.execute {
                 val b = runCatching {
                     (URL(url).openConnection() as HttpURLConnection).run {
-                        connectTimeout = 10_000; readTimeout = 10_000; setRequestProperty("User-Agent", "AutoBridge car app")
+                        connectTimeout = 10_000; readTimeout = 10_000; setRequestProperty("User-Agent", "AutoBridge/1.0 (Android Automotive car app)")
                         inputStream.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inPreferredConfig = config }) }
                     }
                 }.getOrNull()
@@ -452,8 +466,6 @@ class WeatherCard(c: Context) : FrameLayout(c) {
         const val AMBER = 0xFFF2BD64.toInt()
         const val BRIGHT = 0xFFE6E8EA.toInt()
         const val SOFT = 0xFFC4C8CC.toInt()
-        const val ZOOM = 7
-        const val TILE_PX = 512.0
         val COMPASS = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         val PARTS = listOf("Morning" to 6..10, "Midday" to 11..13, "Afternoon" to 14..17, "Evening" to 18..22, "All day" to 0..23)
         val LEGEND = intArrayOf(0xFF2ECC71.toInt(), 0xFF178A4A.toInt(), 0xFFF2C94C.toInt(), 0xFFE0252F.toInt())

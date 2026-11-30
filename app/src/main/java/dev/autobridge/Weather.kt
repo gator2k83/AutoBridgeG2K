@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 
 /**
  * The weather for the driver display's card and the weather card (hold P). The truck's rough location (rounded to
- * about 10 km) goes to Open-Meteo, a free weather service with no account; in the US also to the National Weather
+ * about 1 km) goes to Open-Meteo, a free weather service with no account; in the US also to the National Weather
  * Service for warnings. No signal: the last forecast stays. Everything is kept metric and converted for display.
  */
 object Weather {
@@ -82,7 +82,7 @@ object Weather {
             lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
         }.getOrNull() ?: return
         askedAt = now; busy = true
-        val lat = (loc.latitude * 10).roundToInt() / 10.0; val lon = (loc.longitude * 10).roundToInt() / 10.0
+        val lat = (loc.latitude * 100).roundToInt() / 100.0; val lon = (loc.longitude * 100).roundToInt() / 100.0  // about 1 km: the right town
         val vars = "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,pressure_msl,visibility,wind_speed_10m,wind_direction_10m,precipitation,weather_code"
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=$vars&hourly=$vars,precipitation_probability" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max" +
@@ -108,7 +108,7 @@ object Weather {
     /** A plain GET. Background thread. */
     fun get(url: String): String = (URL(url).openConnection() as HttpURLConnection).run {
         connectTimeout = 10_000; readTimeout = 10_000
-        setRequestProperty("User-Agent", "AutoBridge car app")  // weather.gov refuses requests without one
+        setRequestProperty("User-Agent", "AutoBridge/1.0 (Android Automotive car app)")  // weather.gov refuses requests without one
         inputStream.use { it.readBytes().decodeToString() }
     }
 
