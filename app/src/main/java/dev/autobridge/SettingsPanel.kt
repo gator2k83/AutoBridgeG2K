@@ -199,7 +199,8 @@ class SettingsPanel(
             orientation = LinearLayout.VERTICAL
             addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "AUTOBRIDGE"; letterSpacing = 0.2f })
             addView(Gm.text(context, k, 76f, weight = Fonts.MEDIUM).apply {
-                text = SpannableStringBuilder("SILVERADO EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.LIGHT)), 10, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                text = if (Settings.cadillac(Settings.make())) "VISTIQ"
+                    else SpannableStringBuilder("SILVERADO EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.LIGHT)), 10, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
                 letterSpacing = 0.06f; maxLines = 1
             })
             addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Wireless Android Auto" })

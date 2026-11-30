@@ -3,7 +3,8 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
-## 0.8.22 (not released yet, truck app only)
+## 0.8.22 (November 30, 2026, truck app only)
+- Cadillac Vistiq (and other Cadillac EVs): the same treatment as the Silverado EV. Settings and the Equalizer in GM's look, sized to fit the screen with nothing to scroll, the name VISTIQ at the top of Settings, the wide start screen, and no truck bar. The Sierra is unchanged.
 - Silverado EV: new start screen in GM's Chevrolet look. One wide box near the top with "Waiting for your phone" and Settings inside it, the phone and the truck on a dotted line that lights blue, the step card rolling on the line, and the status lines underneath. Nothing sits near the bottom edge. The line under the box now changes with the card, not before it. The Sierra's start screen is unchanged.
 - Nightly audit fixes: the Wi-Fi check reads at most 1 KB from each answer (a device on the hotspot could crash the truck app with endless data); the driver card stops searching every app once a second when the truck has no copy of the playing app; the driver card's song wave redraws 30 times a second instead of 60.
 
