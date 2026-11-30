@@ -242,6 +242,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         private var mark: Float? = null
         private var wavy = false
         private var moving = false
+        private val tick = Runnable { invalidate() }
 
         fun set(f: Float, limit: Float?, wavy: Boolean, moving: Boolean) {
             if (f == fill && limit == mark && wavy == this.wavy && moving == this.moving) return
@@ -281,7 +282,8 @@ class DriverCard(c: Context) : LinearLayout(c) {
             }
             // The thumb: a short upright line where the song is.
             c.drawLine(x, mid - height * 0.45f, x, mid + height * 0.45f, p)
-            if (moving && amp > 0f) postInvalidateOnAnimation()
+            // 30 a second is smooth for a 2 s wave (it ran at the screen's full rate the whole time music played); one pending redraw.
+            if (moving && amp > 0f) { removeCallbacks(tick); postDelayed(tick, 33) }
         }
     }
 }
@@ -315,14 +317,17 @@ class BatteryIcon : Drawable() {
 object AppIcons {
     private val cache = HashMap<String, Drawable?>()
 
-    fun of(c: Context, name: String): Drawable? = cache.getOrPut(name) {
+    // Not getOrPut: it keeps no null, so an app the truck doesn't have was looked up again every second.
+    fun of(c: Context, name: String): Drawable? = if (name in cache) cache[name] else find(c, name).also { cache[name] = it }
+
+    private fun find(c: Context, name: String): Drawable? {
         val pm = c.packageManager
         // Media apps (the truck's Media sources) and launcher apps, not counting AutoBridge itself.
         val apps = (pm.queryIntentServices(android.content.Intent("android.media.browse.MediaBrowserService"), 0).map { it.serviceInfo.applicationInfo } +
             pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.applicationInfo })
             .distinctBy { it.packageName }.filter { it.packageName != c.packageName }
         val i = CardText.sameApp(name, apps.map { pm.getApplicationLabel(it).toString() })
-        if (i < 0) null else runCatching { pm.getApplicationIcon(apps[i]) }.getOrNull()
+        return if (i < 0) null else runCatching { pm.getApplicationIcon(apps[i]) }.getOrNull()
     }
 }
 
