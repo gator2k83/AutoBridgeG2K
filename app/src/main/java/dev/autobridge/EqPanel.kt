@@ -60,7 +60,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     }
     private val slots: List<View> = (1..SLOTS).map { n ->
         (if (gm) Gm.item(context, k, null, "Custom $n", 44f) { load(n) }
-        else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)) })
+        else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)); (background as LampDrawable).outline = OUTLINE_DULL })
             .apply {
                 // Silverado: press and hold saves. Sierra: hold [HOLD_MS] while the top lights fill left to right (below);
                 // a long click still saves for TalkBack. Driving: load only, no saving.
@@ -194,7 +194,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                     addView(b, LinearLayout.LayoutParams(0, px(100), 1f).apply { if (i > 0) marginStart = px(16) })
                 }
             })
-            addView(bands.apply { background = TruckBar.chamfer(BLACK, OUTLINE, px(40).toFloat()) },
+            addView(bands.apply { background = TruckBar.chamfer(BLACK, OUTLINE_DULL, px(40).toFloat()) },
                 LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(40) })
             addView(hint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(24) })
         }

@@ -3,6 +3,9 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.50-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Sierra EQ: the outlines of Custom 1–3 and of the equalizer's frame are dulled, as if under black film, like the top lights.
+
 ## 0.8.49-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Sierra EQ: the chosen preset or Custom shows a row of 6 dulled lights on top that fill left to right like the 500 Hz column, in the visualizer's colours; no red lamp on presets and Custom any more. Android Auto has no top lights; its red lamp is on while it's connected.
 - Saving a Custom: hold it 1.2 s while its top lights fill left to right; when saved they blink. Letting go early saves nothing.

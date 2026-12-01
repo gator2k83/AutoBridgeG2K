@@ -28,12 +28,13 @@ internal const val WHITE = 0xFFD2D5D8.toInt()  // owner: full white (F1F3F4) glo
 internal const val LIGHT = 0xFFBDC1C6.toInt()
 internal const val MUTED = 0xFF9AA0A6.toInt()
 internal const val OUTLINE = 0xFF8E939B.toInt()  // the truck's button outline grey
+internal const val OUTLINE_DULL = 0xFF404245.toInt()  // the same under black film, like the EQ's top lights (Custom 1–3, the EQ's frame)
 internal const val GREEN = 0xFF81C995.toInt()  // charging, good
 internal const val AMBER = 0xFFF2BD64.toInt()  // warnings, reverse
 internal const val BLUE = 0xFF8AB4F8.toInt()   // gear, rain
 
 /** GM's button shape: square, top-right corner cut on a diagonal, thin outline. */
-internal class Chamfer(private val fill: Int, private val stroke: Int, private val cut: Float) : android.graphics.drawable.Drawable() {
+internal class Chamfer(private val fill: Int, var stroke: Int, private val cut: Float) : android.graphics.drawable.Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun draw(c: Canvas) {
         val b = bounds; val w = 2f; val h = w / 2
@@ -68,6 +69,10 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     private val lamp = RectF()
 
     private val shape = Chamfer(BLACK, OUTLINE, cut)
+    /** The outline's colour. */
+    var outline: Int
+        get() = shape.stroke
+        set(v) { shape.stroke = v; invalidateSelf() }
 
     override fun draw(c: Canvas) {
         val b = bounds
