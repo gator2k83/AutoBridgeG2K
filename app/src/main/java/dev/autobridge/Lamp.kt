@@ -57,9 +57,11 @@ internal class Chamfer(private val fill: Int, private val stroke: Int, private v
 class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     var on = false
         set(v) { if (field != v) { field = v; invalidateSelf() } }
-    /** A small light centred along the top, like the EQ's step lights: 0 none, else its colour (the EQ page pulses it with the music). */
-    var top = 0
-        set(v) { if (field != v) { field = v; invalidateSelf() } }
+    /** A row of small lights centred along the top, left to right, each its colour; null none (the EQ page runs them with the music). */
+    /** Also told every touch on the button (after its spring), for a press-and-hold that shows progress. */
+    var touch: ((MotionEvent) -> Unit)? = null
+    var top: IntArray? = null
+        set(v) { if (!(field contentEquals v)) { field = v; invalidateSelf() } }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(10f, BlurMaskFilter.Blur.NORMAL) }
@@ -80,10 +82,12 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
         }
         p.shader?.setLocalMatrix(android.graphics.Matrix().apply { setScale(lamp.width(), 1f); postTranslate(lamp.left, 0f) })
         p.style = Paint.Style.FILL; c.drawRoundRect(lamp, 2.5f * k, 2.5f * k, p)
-        if (top != 0) {
-            val x = b.exactCenterX() - 7 * k
-            if (top != TOP_OFF) { dot.color = (top and 0xFFFFFF) or ((top ushr 24) / 4 shl 24); dotR.set(x - 3 * k, b.top + 11 * k, x + 17 * k, b.top + 22 * k); c.drawRoundRect(dotR, 5 * k, 5 * k, dot) }  // soft glow
-            dot.color = top; dotR.set(x, b.top + 14 * k, x + 14 * k, b.top + 19 * k); c.drawRoundRect(dotR, 2.5f * k, 2.5f * k, dot)
+        top?.let { row ->
+            val gap = 22 * k; val w = 14 * k; val x0 = b.exactCenterX() - ((row.size - 1) * gap + w) / 2
+            for ((i, color) in row.withIndex()) {
+                dot.color = color; dotR.set(x0 + i * gap, b.top + 14 * k, x0 + i * gap + w, b.top + 19 * k)
+                c.drawRoundRect(dotR, 2.5f * k, 2.5f * k, dot)
+            }
         }
     }
     private val dotR = RectF()
@@ -121,14 +125,15 @@ object Lamp {
                     if (momentary) view.postDelayed(off, 120)
                 }
             }
+            d.touch?.invoke(e)
             false
         }
         return d
     }
 
     /** Shows a switch's state on its lamp, and tells TalkBack. */
-    fun lit(v: View, on: Boolean) {
-        (v.background as? LampDrawable)?.on = on
+    fun lit(v: View, on: Boolean, lamp: Boolean = true) {
+        if (lamp) (v.background as? LampDrawable)?.on = on  // false: a Sierra preset, shown by its top lights instead
         (v as? Gm.Item)?.lit = on  // the Silverado look: a blue dash instead of a red lamp
         v.isSelected = on  // TalkBack says "selected" on every version
         if (android.os.Build.VERSION.SDK_INT >= 30) v.stateDescription = if (on) "On" else "Off"  // Android 11+ also says on/off

@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.49-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Sierra EQ: the chosen preset or Custom shows a row of 6 dulled lights on top that fill left to right like the 500 Hz column, in the visualizer's colours; no red lamp on presets and Custom any more. Android Auto has no top lights; its red lamp is on while it's connected.
+- Saving a Custom: hold it 1.2 s while its top lights fill left to right; when saved they blink. Letting go early saves nothing.
+
 ## 0.8.48-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Driver display: while charging, music that plays takes the card; paused or no song shows the charging.
 - Sierra EQ: Android Auto moved first in the top row (nearest the driver), Colours took its old spot; Custom 1–3 moved before the presets. Android Auto (while connected) and the chosen preset or Custom get a small light on top, in the visualizer's colour, pulsing with the 500 Hz column.

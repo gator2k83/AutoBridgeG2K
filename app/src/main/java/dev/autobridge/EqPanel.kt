@@ -52,7 +52,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         Lamp.style(this, k, 18 * k, momentary = false)
         setOnClickListener { s.eqLevel = !eq.level; eq.level = s.eqLevel; refresh() }
     }
-    private val aa: View = if (gm) Gm.item(context, k, Gm.Icon.AA, "Android Auto", 40f, 92) { toAndroidAuto() } else icon(SettingsPanel.Glyph.AA, momentary = true) { toAndroidAuto() }
+    private val aa: View = if (gm) Gm.item(context, k, Gm.Icon.AA, "Android Auto", 40f, 92) { toAndroidAuto() } else icon(SettingsPanel.Glyph.AA) { toAndroidAuto() }  // Sierra: its red lamp is on while Android Auto is connected
     private val hint = text(26f, MUTED)
     private val back = GearView(context).apply {
         contentDescription = "Settings"; setPadding(px(37), px(22), px(37), px(30))
@@ -61,7 +61,40 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     private val slots: List<View> = (1..SLOTS).map { n ->
         (if (gm) Gm.item(context, k, null, "Custom $n", 44f) { load(n) }
         else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)) })
-            .apply { setOnLongClickListener { if (!gm && driving()) false else { store(n, this); true } } }  // Sierra driving: load only, no saving
+            .apply {
+                // Silverado: press and hold saves. Sierra: hold [HOLD_MS] while the top lights fill left to right (below);
+                // a long click still saves for TalkBack. Driving: load only, no saving.
+                setOnLongClickListener { if (!gm && (driving() || !talkBack())) false else { store(n, this); true } }
+                (background as? LampDrawable)?.touch = { e -> holdTouch(n, this, e) }
+            }
+    }
+    /** Sierra: the Custom being held to save (0 none) and when the hold began; while set, [pulse] leaves its lights alone. */
+    private var holding = 0
+    private var holdFrom = 0L
+    /** The top lights all lit, in the visualizer's colours, from the last [pulse]: what a hold fills and a save blinks. */
+    private var fullRow = IntArray(LIGHTS) { LampDrawable.TOP_OFF }
+    private val offRow = IntArray(LIGHTS) { LampDrawable.TOP_OFF }
+
+    private fun talkBack() = (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
+
+    private fun holdTouch(n: Int, button: View, e: MotionEvent) {
+        val d = button.background as LampDrawable
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (!driving() && !talkBack()) {
+                holding = n; holdFrom = android.os.SystemClock.uptimeMillis()
+                val fill = object : Runnable {
+                    override fun run() {
+                        if (holding != n) return
+                        val f = (android.os.SystemClock.uptimeMillis() - holdFrom) / HOLD_MS.toFloat()
+                        val count = (f * LIGHTS).toInt()
+                        d.top = IntArray(LIGHTS) { j -> if (j < count) fullRow[j] else LampDrawable.TOP_OFF }
+                        if (f >= 1f) store(n, button) else button.postDelayed(this, 40)
+                    }
+                }
+                d.top = offRow; button.postDelayed(fill, 40)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (holding == n && android.os.SystemClock.uptimeMillis() - holdFrom < HOLD_MS) holding = 0  // let go early: no save
+        }
     }
 
     init {
@@ -74,17 +107,23 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     }
 
     /**
-     * Sierra: the top lights on Android Auto (on while it's connected) and on the chosen preset or Custom, in the
-     * colour of the light at the top of the 500 Hz column, brighter as it gets louder. Called each time the meter draws.
+     * Sierra: a row of top lights on the chosen preset or Custom: the 500 Hz
+     * column laid on its side, filling left to right in that column's colours, dulled as if under black film. The first
+     * light stays on so you can see which is on with no music. Called each time the meter draws.
      */
-    private fun pulse(level: Float, color: Int) {
-        val a = ((0x66 + 0x99 * level.coerceIn(0f, 1f)) * (if (eq.enabled) 1f else 0.5f)).toInt()
-        val lit = (color and 0xFFFFFF) or (a shl 24)
+    private fun pulse(level: Float, colorAt: (Int) -> Int) {
+        val per = SEGMENTS / LIGHTS
+        val litSeg = (level.coerceIn(0f, 1f) * SEGMENTS).roundToInt()
+        val film = if (eq.enabled) 0.45f else 0.25f
+        fun dull(c: Int) = android.graphics.Color.rgb(((c shr 16 and 0xFF) * film).toInt(), ((c shr 8 and 0xFF) * film).toInt(), ((c and 0xFF) * film).toInt())
+        val lit = IntArray(LIGHTS) { j -> if (j == 0 || litSeg > j * per) dull(colorAt(j * per + per - 1)) else LampDrawable.TOP_OFF }
+        val off = IntArray(LIGHTS) { LampDrawable.TOP_OFF }
         val current = s.eqPreset
-        fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.top = if (on) lit else LampDrawable.TOP_OFF }
+        fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.top = if (on) lit else off }
         presetViews.forEach { (name, v) -> top(v, name == current) }
-        slots.forEachIndexed { i, v -> top(v, current == "Custom ${i + 1}") }
-        top(aa, BridgeService.instance?.video != null)
+        fullRow = IntArray(LIGHTS) { j -> dull(colorAt(j * per + per - 1)) }
+        slots.forEachIndexed { i, v -> if (holding != i + 1) top(v, current == "Custom ${i + 1}") }
+        (aa.background as? LampDrawable)?.on = BridgeService.instance?.video != null  // checked each frame: connects and drops show at once
     }
 
     /** The Silverado's equalizer: GM launcher items on top, presets as words with the blue dash, glowing bands. */
@@ -200,7 +239,10 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
             tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 220)
             postDelayed({ tone.release() }, 400)
         }
-        for (i in 1..4) postDelayed({ Lamp.lit(button, i % 2 == 0) }, i * 120L)  // blink: off, on, off, on
+        val d = button.background as? LampDrawable
+        if (d == null) { for (i in 1..4) postDelayed({ Lamp.lit(button, i % 2 == 0) }, i * 120L); return }  // Silverado: blink the dash
+        holding = n  // Sierra: blink all the top lights (off, on, ...), then the music runs them again
+        for (i in 1..6) postDelayed({ d.top = if (i % 2 == 0) fullRow else offRow; if (i == 6) holding = 0 }, i * 150L)
     }
 
     private fun driving() = BridgeService.instance?.moving != false  // unknown counts as driving
@@ -208,10 +250,10 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     /** Also called when the truck starts or stops moving. */
     fun refresh() {
         val current = s.eqPreset
-        presetViews.forEach { (name, v) -> Lamp.lit(v, name == current) }
+        presetViews.forEach { (name, v) -> Lamp.lit(v, name == current, lamp = false) }
         slots.forEachIndexed { i, b ->
             val n = i + 1; val empty = s.eqSlot(n) == null
-            Lamp.lit(b, current == "Custom $n")
+            Lamp.lit(b, current == "Custom $n", lamp = false)
             if (b is Gm.Item) { b.sub.text = if (empty) "Empty" else "Saved"; b.sub.visibility = VISIBLE }
             else (b as TextView).setTextColor(if (empty) MUTED else WHITE)
             b.contentDescription = "Custom $n, " + if (empty) "empty (flat). Press and hold to save the current curve here." else "saved. Press and hold to save the current curve here instead."
@@ -226,6 +268,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         Lamp.lit(power, eq.enabled); power.contentDescription = "Equalizer ${if (eq.enabled) "on" else "off"}"
         val running = BridgeService.instance?.video != null  // Android Auto's badge: blue while it runs, grey when not
         ((aa as? FrameLayout)?.getChildAt(0) as? SettingsPanel.GlyphView)?.running = running
+        if (!gm) Lamp.lit(aa, running)
         aa.contentDescription = "Android Auto, ${if (running) "running" else "not connected"}"
         val shown = s.eqAdjust && !driving()
         Lamp.lit(adjust, shown); adjust.alpha = if (driving()) 0.4f else 1f
@@ -440,8 +483,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         private val peak = FloatArray(Equalizer.BANDS.size)
         private val peakAt = LongArray(Equalizer.BANDS.size)
         private var lastDraw = 0L
-        /** Sierra: told the 500 Hz column's level (0..1) and the colour of its top lit light, each time the meter draws. */
-        var onPulse: ((Float, Int) -> Unit)? = null
+        /** Sierra: told the 500 Hz column's level (0..1) and its light colours (by light, 0 at the bottom), each time the meter draws. */
+        var onPulse: ((Float, (Int) -> Int) -> Unit)? = null
         /** The lights' colours ([COLORS]); always Classic on the Silverado. */
         var colors = 0
             set(v) { field = v; invalidate() }
@@ -487,7 +530,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 }
             }
             val mid = Equalizer.LABELS.indexOf("500")
-            onPulse?.invoke(shown[mid], color(mid, ((shown[mid] * SEGMENTS).roundToInt() - 1).coerceAtLeast(0)))
+            onPulse?.invoke(shown[mid]) { n -> color(mid, n) }
             removeCallbacks(tick)
             // ~30 fps while lights move; 4 a second when no music plays and all are dark (just watching for music to start).
             val idle = heard == null && shown.all { it < 0.01f } && peak.all { it < 0.01f }  // peak lines still falling: keep 30 fps
@@ -556,6 +599,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         const val SLOTS = 3  // saved curves, after the presets
         // A stereo level meter's lights.
         const val SEGMENTS = 18
+        const val HOLD_MS = 1200L  // Sierra: how long to hold a Custom to save into it
+        const val LIGHTS = 6  // the top lights: 3 green, 2 yellow, 1 red on Classic
         const val LED_GREEN = 0xFF3CF05A.toInt()
         const val LED_YELLOW = 0xFFFFD21A.toInt()
         const val LED_RED = 0xFFFF2B3C.toInt()
