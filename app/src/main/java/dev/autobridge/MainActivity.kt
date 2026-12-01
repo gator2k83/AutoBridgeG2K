@@ -98,13 +98,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         BridgeService.onStatus = { panel.status(it) }
         BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it) }
         BridgeService.capture = ::screenshot
-        BridgeService.onMoving = { moving -> if (moving) wifiDialog?.dismiss(); settingsPanel.movingChanged(); dot.moving() }
+        BridgeService.onMoving = { moving -> if (moving) { wifiDialog?.dismiss(); WhatsNew.hide() } else WhatsNew.maybeShow(this); settingsPanel.movingChanged(); dot.moving() }
         truckBar.show(BridgeService.latestTruck)
         dot.moving()
         BridgeService.instance?.fullForeground()
         ClusterNav.resumed(this)
         BridgeService.onVideoActive = { active ->
             panel.ready(active)
+            if (active) WhatsNew.hide() else WhatsNew.maybeShow(this)
             // A moment to see Android Auto's badge turn blue and the truck's lights come on, then the picture.
             if (active) panel.postDelayed({ if (BridgeService.instance?.video != null) panel.visibility = View.GONE }, 800)
             else { panel.visibility = View.VISIBLE; applyBar() }
@@ -122,6 +123,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         resumed = true
         root.requestLayout()  // measure again now that the bars are as set
         root.post(::logScreenShape)
+        root.post { WhatsNew.maybeShow(this) }  // once after an update, in Park, on the start screen
     }
 
     /**
@@ -163,6 +165,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onPause() {
         resumed = false
         settingsPanel.shown(false)
+        WhatsNew.hide()
         BridgeService.onStatus = null
         BridgeService.onTruck = null
         BridgeService.capture = null

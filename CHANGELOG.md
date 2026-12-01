@@ -3,6 +3,11 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.25 (December 1, 2026, truck app only)
+- What's new screen: once after each update, AutoBridge shows what changed, in your truck's own look and only what applies to it. It shows in Park on the start screen, and Got it closes it until the next update.
+- Silverado EV: Android Auto now fills the curved strip on the right of the screen, which used to stay black (the truck marks it as a screen cutout).
+- The log from the end of a drive used to miss the phone (it had already left the truck's hotspot). It now waits and goes to the phone at the next connection.
+
 ## 0.8.24 (December 1, 2026, truck app only)
 The Sierra equalizer from the test builds:
 - Crossover: each tap cuts the bass below 40, 50, 60, 80, 100 or 120 Hz, then off; press and hold turns it straight off. A dashed red line marks the cut on the bands.
