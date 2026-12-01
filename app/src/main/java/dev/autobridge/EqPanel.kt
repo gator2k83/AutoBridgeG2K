@@ -66,7 +66,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
             .apply {
                 // Silverado: press and hold saves. Sierra: hold [HOLD_MS] while the top lights fill left to right (below);
                 // a long click still saves for TalkBack. Driving: load only, no saving.
-                setOnLongClickListener { if (!gm && (driving() || !talkBack())) false else { store(n, this); true } }
+                setOnLongClickListener { if (driving() || (!gm && !talkBack())) false else { store(n, this); true } }
                 (background as? LampDrawable)?.touch = { e -> holdTouch(n, this, e) }
             }
     }
@@ -278,8 +278,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         Lamp.lit(adjust, shown); adjust.alpha = if (driving()) 0.4f else 1f
         adjust.isEnabled = !driving()  // while driving: no press spring, no click sound, nothing happens (a disabled view gets no touches)
         adjust.contentDescription = if (driving()) "Edit bands, parked only" else "Edit bands, ${if (shown) "shown" else "hidden"}"
-        // Sierra while driving: only the presets, Custom 1–3 (load, not save) and Android Auto answer a tap.
-        val lock = !gm && driving()
+        // Every car while driving: only the presets, Custom 1–3 (load, not save) and Android Auto answer a tap.
+        val lock = driving()
         listOf(colors, power, crossover, mono, even, back).forEach { it.isEnabled = !lock; it.alpha = if (lock) 0.4f else 1f }
         hint.text = when {
             lock -> "Driving: presets and Custom only. Park the truck for the rest."

@@ -210,7 +210,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
             for (i in 0 until 5) {
                 val d = days.getOrNull(i)
                 hourNames[i].text = d?.name ?: ""; hourIcons[i].text = d?.icon ?: ""
-                hourTemps[i].text = d?.let { "${it.high}° ${it.low}°" } ?: ""; hourRain[i].text = ""
+                hourTemps[i].text = d?.let { "${it.high}° ${it.low}°" } ?: "—"  // no forecast yet: dashes, not an empty card; hourRain[i].text = ""
             }
             return
         }
@@ -218,7 +218,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         for (i in 0 until 5) {
             val h = hours.getOrNull(i)
             hourNames[i].text = h?.name ?: ""; hourIcons[i].text = h?.icon ?: ""
-            hourTemps[i].text = h?.let { "${it.temp}°" } ?: ""
+            hourTemps[i].text = h?.let { "${it.temp}°" } ?: "—"
             hourRain[i].text = h?.let { "💧${it.pop}%" } ?: ""
         }
     }
@@ -289,8 +289,8 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val length = m.getLong(MediaMetadata.METADATA_KEY_DURATION)
         val at = state?.let { it.position + if (it.state == PlaybackState.STATE_PLAYING) SystemClock.elapsedRealtime() - it.lastPositionUpdateTime else 0 } ?: 0
         progress.visibility = if (length > 0) VISIBLE else INVISIBLE
-        // The wave rolls only while parked (Sierra): a moving line beside the speed pulls the eye while driving.
-        val rolling = state?.state == PlaybackState.STATE_PLAYING && (silverado || BridgeService.instance?.moving == false)
+        // The wave rolls only while parked (every car): a moving line beside the speed pulls the eye while driving.
+        val rolling = state?.state == PlaybackState.STATE_PLAYING && BridgeService.instance?.moving == false
         if (length > 0) progress.set((at.toFloat() / length).coerceIn(0f, 1f), null, wavy = true, moving = rolling)
         mediaRow.visibility = VISIBLE
         mediaRow.alpha = if (state?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused (Silverado): dimmed

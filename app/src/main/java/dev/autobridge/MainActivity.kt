@@ -45,8 +45,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var dot: SettingsDot
     private lateinit var settingsPanel: SettingsPanel
     private lateinit var weatherCard: WeatherCard
-    /** A one-off message (settings, missing Wi-Fi details): a line in the start screen's log. */
-    private fun show(text: String) = panel.note(text)
+    /** A one-off message (settings, missing Wi-Fi details): a line in the start screen's log, and a toast while the
+     *  settings page covers that log (it was never seen). */
+    private fun show(text: String) {
+        panel.note(text)
+        if (::settingsPanel.isInitialized && settingsPanel.visibility == View.VISIBLE) android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

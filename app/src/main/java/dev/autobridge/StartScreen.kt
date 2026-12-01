@@ -53,6 +53,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
     private val logBtn = IconButton(false).apply { contentDescription = "Send the log to the phone"; setOnClickListener { onLog() } }
     private val retry = Lamp.button(c, k0, "Retry", 36f) { onRetry() }
     private val send = Lamp.button(c, k0, "Send log", 36f) { onLog() }
+    init { if (!Settings.silverado(c)) { Lamp.film(retry); Lamp.film(send) } }  // the Sierra's black-film look
 
     init {
         setBackgroundColor(BLACK)

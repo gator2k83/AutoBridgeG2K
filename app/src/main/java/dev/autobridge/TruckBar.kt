@@ -411,7 +411,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private val tick = Runnable { invalidate() }
         fun set(s: Int) {
             if (s == state) return
-            state = s; contentDescription = "Charge port ${WORDS[s].lowercase()}"; invalidate()
+            state = s; contentDescription = "Charge port ${WORDS[s].lowercase()}. Opens AutoBridge settings"; invalidate()
         }
         override fun draw320(c: Canvas) {
             tile(c)
@@ -477,7 +477,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private var range = ""; private var unit = ""; private var kwh = ""; private var pct: Int? = null
         fun set(r: String, u: String, e: String, p: Int?) {
             if (r == range && u == unit && e == kwh && p == pct) return
-            range = r; unit = u; kwh = e; pct = p; contentDescription = "Range $r $u, battery $e"; invalidate()
+            range = r; unit = u; kwh = e; pct = p; contentDescription = "Range $r $u, battery $e. Shows the driver map"; invalidate()
         }
         override fun draw320(c: Canvas) {
             val v = pct
@@ -493,7 +493,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private var per: Float? = null; private var dist = ""; private var wh = 0f; private var miles = true
         fun set(p: Float?, d: String, w: Float, m: Boolean) {
             if (p == per && d == dist && (w / 100).toInt() == (wh / 100).toInt() && m == miles) return
-            per = p; dist = d; wh = w; miles = m; contentDescription = "Trip $d, ${"%.1f".format(p ?: 0f)} ${if (m) "miles" else "kilometres"} per kilowatt hour"; invalidate()
+            per = p; dist = d; wh = w; miles = m; contentDescription = "Trip $d, ${"%.1f".format(p ?: 0f)} ${if (m) "miles" else "kilometres"} per kilowatt hour. Opens AutoBridge settings"; invalidate()
         }
         override fun draw320(c: Canvas) {
             gauge(c, per?.div(SCALE), MINT)

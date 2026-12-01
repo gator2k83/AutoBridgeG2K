@@ -137,9 +137,10 @@ class WifiCheckTest {
         assertEquals(false, Wireless.signedOnly(hasSaved = false, pairedByCode = true))  // brand-new truck: nothing to check against
         assertEquals(false, Wireless.signedOnly(hasSaved = true, pairedByCode = false))
         assertEquals(true, Wireless.signedOnly(hasSaved = true, pairedByCode = true))
-        assertEquals(false, Wireless.mayChange(quiet = true, hasSaved = true))   // the 10 s background check can't rewrite it
-        assertEquals(true, Wireless.mayChange(quiet = false, hasSaved = true))   // TEST can
-        assertEquals(true, Wireless.mayChange(quiet = true, hasSaved = false))   // a new truck takes the first answer
+        assertEquals(false, Wireless.mayChange(quiet = true, hasSaved = true, pairedByCode = true))   // the 10 s background check can't rewrite it
+        assertEquals(true, Wireless.mayChange(quiet = false, hasSaved = true, pairedByCode = true))   // TEST can, signed
+        assertEquals(false, Wireless.mayChange(quiet = false, hasSaved = true, pairedByCode = false)) // TEST before the code: unsigned, no
+        assertEquals(true, Wireless.mayChange(quiet = true, hasSaved = false, pairedByCode = false))  // a new truck takes the first answer
     }
 
     @Test fun reconnectAsksAgainAndSpotsAGonePhone() {

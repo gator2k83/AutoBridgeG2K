@@ -141,8 +141,9 @@ class SettingsPanel(
                     s.driverMap = it
                     DriverMap.setTurnArrows(context, !it)
                     // GM picks which app owns the driver display when the screen starts up.
-                    toast(if (it) "Driver map on. Once, while parked: hold End Call about 30 s to restart the truck's screen."
-                          else "Driver map off. GM's turn arrows come back after the truck's screen restarts.")
+                    // Something to do, not just news: a box that stays until it's read.
+                    if (it) TruckDialog.show(context, "Driver map on", "Once, while parked: hold End Call about 30 s to restart the truck's screen.", ok = "Got it") { true }
+                    else toast("Driver map off. GM's turn arrows come back after the truck's screen restarts.")
                 }))
             // Android Auto's density, kept separately for each truck bar / status bar combination.
             addView(row(text(40f).apply { text = "Android Auto size" }, sizeDetail,
@@ -296,8 +297,8 @@ class SettingsPanel(
     /** The page closed (the start screen underneath starts drawing again). */
     var onClosed = {}
 
-    /** Sierra: settings are for parked only, so driving gets just the EQ's presets; unknown counts as driving. */
-    private fun locked() = !silverado && BridgeService.instance?.moving != false
+    /** Every car: settings are for parked only, so driving gets just the EQ's presets; unknown counts as driving. */
+    private fun locked() = BridgeService.instance?.moving != false  // the look (silverado) never decides this
 
     fun open() {
         if (!shapeChanged) shapeAtOpen = shape()  // a change left by driving off still applies on the next close

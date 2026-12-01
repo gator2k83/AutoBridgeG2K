@@ -3,6 +3,18 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.54-dev (December 1, 2026, Dev AutoBridge only, truck and phone apps)
+Needs Dev AutoBridge Phone 0.8.54-dev (What's new says so first).
+- Settings only while parked on every truck (the look no longer decides); the EQ's Custom can't be saved while driving.
+- Dulled lamps: off shows no bar at all. Settings messages pop up; Driver map's step stays in a box until Got it.
+- The Forget and Wi-Fi boxes and the start screen's Retry and Send log get the dulled Sierra look.
+- One log and one screenshot at a time; the Wi-Fi check stops after 5 s in all.
+- Until the pairing code is typed, Test no longer changes saved hotspot details.
+- TalkBack: the bar's door, trip and range say what a tap does.
+- Weather keeps refreshing (thread-safe flags); map tiles aren't kept after the card closes; the driver card shows dashes before the first forecast.
+- Phone: one sound player for saved files instead of one per file.
+- Build: Google's repository serves only Google's groups.
+
 ## 0.8.53-dev (December 1, 2026, Dev AutoBridge only, truck and phone apps)
 - What's new screen from AutoBridge 0.8.25: once after each update, in Park, on the start screen, in the dulled Sierra look.
 - Nightly-audit fixes from AutoBridge: the Wi-Fi check reads at most 1 KB, the driver card stops searching for an app the truck doesn't have, the song wave redraws 30 times a second.

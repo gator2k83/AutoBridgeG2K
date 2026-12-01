@@ -324,7 +324,8 @@ class BridgeService : Service() {
             so.getOutputStream().apply { write(nonce); flush() }
             // At most 1 KB (a real answer is under 250 bytes): a device on the hotspot that never stops sending can't fill memory.
             val buf = ByteArray(1024); var n = 0; val input = so.getInputStream()
-            while (n < buf.size) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+            val end = android.os.SystemClock.elapsedRealtime() + 5000  // and 5 s in all: a byte every 4.9 s can't hold the check
+            while (n < buf.size && android.os.SystemClock.elapsedRealtime() < end) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
             val (body, signed) = Pairing.checkSetup(code, nonce, buf.decodeToString(0, n))
             (signed || !signedOnly).also { if (it) replies[so] = body }
         }
@@ -338,7 +339,7 @@ class BridgeService : Service() {
         if (reply == null && quiet) return false
         val (found, checked) = Wireless.checkSetup(reply, saved)
             .let { if (reply == null && signedOnly) it.first to "Wi-Fi check: no answer signed with this truck's pairing code. Is AutoBridge Phone open on the hotspot, with the pairing code (Settings) typed in?" else it }
-        val fix = found?.takeIf { Wireless.mayChange(quiet, saved != null) }
+        val fix = found?.takeIf { Wireless.mayChange(quiet, saved != null, s.pairedByCode) }
         val message = if (found != null && fix == null && saved != null)
             "Wi-Fi check: the hotspot ${Wireless.differences(found, saved).joinToString(" and ")} on your phone differs from the truck's; tap TEST in settings to use the phone's"
         else checked
@@ -562,6 +563,9 @@ class BridgeService : Service() {
     private fun sendScreenshot() {
         val ip = phoneIp ?: return
         if (sealCode() == null) return say(NEED_CODE)
+        // shortcut: frees after 5 s rather than when both pictures are sent; enough for a button press
+        if (!shotBusy.compareAndSet(false, true)) return
+        main.postDelayed({ shotBusy.set(false) }, 5000)
         val grab = capture
         main.post {
             // Not on the main screen: still take the driver display below.
@@ -594,7 +598,12 @@ class BridgeService : Service() {
         if (auto) lastAutoLog = now
         val ip = phoneIp ?: return say("No phone found yet, so logs can't be sent")
         if (sealCode() == null) return say(NEED_CODE)
-        thread(name = "ab-logs") {
+        if (!logBusy.compareAndSet(false, true)) return  // one is already on its way
+        thread(name = "ab-logs") { try { sendLogsNow(reason, ip) } finally { logBusy.set(false) } }
+    }
+
+    private fun sendLogsNow(reason: String, ip: String) {
+        run {
             val name = Logs.name(reason)
             val s = Settings(this)
             val header = listOf(
@@ -620,10 +629,13 @@ class BridgeService : Service() {
         }
     }
 
-    /** Logs and screenshots are encrypted with the pairing code once the phone has it (it then refuses plain ones). */
     /** Logs and screenshots hold the odometer, hotspot and screen: they go only encrypted with the pairing code. */
     private val NEED_CODE = "Type this truck's pairing code (Settings) into AutoBridge Phone first: logs are sent only encrypted"
+    /** One log and one screenshot at a time: a flood of requests on the log line can't start a thread per byte. */
+    private val logBusy = java.util.concurrent.atomic.AtomicBoolean()
+    private val shotBusy = java.util.concurrent.atomic.AtomicBoolean()
 
+    /** Logs and screenshots are encrypted with the pairing code once the phone has it (it then refuses plain ones). */
     private fun sealCode() = Settings(this).let { if (it.pairedByCode) it.pairCode else null }
 
     fun touch(action: Int, index: Int, ids: IntArray, xs: IntArray, ys: IntArray) {

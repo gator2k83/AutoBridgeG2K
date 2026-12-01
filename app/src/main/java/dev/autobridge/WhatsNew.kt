@@ -15,15 +15,23 @@ import kotlin.math.roundToInt
  * with every release, or nothing shows.
  */
 object WhatsNew {
-    private const val FOR_VERSION = 103L  // 0.8.53-dev
-    private const val NAME = "0.8.53-dev"
+    private const val FOR_VERSION = 104L  // 0.8.54-dev
+    private const val NAME = "0.8.54-dev"
+    /** The phone app this update needs, or null when the one already on the phone still works. It then comes first. */
+    private val PHONE: String? = "0.8.54-dev"
+    private const val PHONE_WHY = "Logs and screenshots now go only encrypted, so type this truck's pairing code into it too."
 
     /** [gm]: null for every car, true for the GM look (Silverado) only, false for the Sierra look only. */
     private class Item(val icon: Gm.Icon, val title: String, val body: String, val gm: Boolean? = null)
 
-    private val items = listOf(
-        Item(Gm.Icon.STATUS, "This screen is new",
-            "From now on, each test build shows what changed, once, right here."),
+    private val items = listOfNotNull(
+        PHONE?.let { Item(Gm.Icon.PHONE_UPDATE, "Update the phone app", "Install Dev AutoBridge Phone $it on your phone. $PHONE_WHY") },
+        Item(Gm.Icon.GEAR, "Settings only while parked",
+            "On every truck: while driving, the gear opens just the equalizer's presets."),
+        Item(Gm.Icon.STATUS, "Clearer lamps and messages",
+            "A lamp that's off now shows no bar at all. Messages from Settings pop up, and Driver map's step stays until you tap Got it.", gm = false),
+        Item(Gm.Icon.WIFI_CHECK, "Hotspot details stay put",
+            "Until the pairing code is typed on the phone, Test no longer changes saved hotspot details. Edit them by hand."),
     )
 
     private var shown: Dialog? = null

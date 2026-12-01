@@ -454,7 +454,8 @@ class WeatherCard(c: Context) : FrameLayout(c) {
                     }
                 }.getOrNull()
                 pending.remove(url)  // a failed tile is tried again at the next draw
-                if (b != null) { synchronized(tiles) { tiles[url] = b }; main.post { invalidate() } }
+                // Kept only while the card shows: a tile landing after close() would refill the cache for the rest of the drive.
+                if (b != null) main.post { if (isShown) { synchronized(tiles) { tiles[url] = b }; invalidate() } }
             }
             return null
         }

@@ -101,6 +101,7 @@ class RelayService : Service() {
     override fun onDestroy() {
         running = false
         synchronized(servers) { servers.toList() }.forEach { runCatching { it.close() } }
+        runCatching { sound.release() }
         super.onDestroy()
     }
 
@@ -206,6 +207,9 @@ class RelayService : Service() {
         say(note)
     }
 
+    /** One player for every saved file: each new one held a native sound pool that was never freed. */
+    private val sound by lazy { android.media.MediaActionSound() }
+
     private fun saveLog(s: Socket) = s.use {
         try {
             it.soTimeout = 15_000
@@ -220,11 +224,7 @@ class RelayService : Service() {
 
     /** Says "done" without a message: a camera shutter for a screenshot, a short chime for a log, and a double buzz. */
     private fun saved(screenshot: Boolean) {
-        runCatching {
-            android.media.MediaActionSound().apply {
-                play(if (screenshot) android.media.MediaActionSound.SHUTTER_CLICK else android.media.MediaActionSound.FOCUS_COMPLETE)
-            }
-        }
+        runCatching { sound.play(if (screenshot) android.media.MediaActionSound.SHUTTER_CLICK else android.media.MediaActionSound.FOCUS_COMPLETE) }
         runCatching {
             getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_DOUBLE_CLICK))
         }

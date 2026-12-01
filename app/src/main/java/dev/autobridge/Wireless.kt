@@ -47,8 +47,9 @@ object Wireless {
     fun signedOnly(hasSaved: Boolean, pairedByCode: Boolean) = hasSaved && pairedByCode
 
     /** Only TEST ([quiet] false) or a brand-new truck may change saved details: on its own, a check could be answered
-     *  by any device on the hotspot pretending to be the phone. */
-    fun mayChange(quiet: Boolean, hasSaved: Boolean) = !quiet || !hasSaved
+     *  by any device on the hotspot pretending to be the phone. TEST too only once paired by code (its answers are then
+     *  signed); before that, saved details change by hand only. */
+    fun mayChange(quiet: Boolean, hasSaved: Boolean, pairedByCode: Boolean) = !hasSaved || (!quiet && pairedByCode)
 
     /** Time to ask the phone to rejoin the hotspot: 5 s after the last session or search, 10 s after the last ask. */
     fun shouldInvite(now: Long, busyAt: Long, invitedAt: Long) = now - busyAt >= 5000 && now - invitedAt >= 10_000

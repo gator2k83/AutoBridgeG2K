@@ -45,8 +45,8 @@ object Weather {
         private set
     /** Called on the main thread after a new forecast arrives. */
     var onUpdate: (() -> Unit)? = null
-    private var askedAt = 0L
-    private var busy = false
+    @Volatile private var askedAt = 0L
+    @Volatile private var busy = false  // set on the weather thread, read on the main one
     private val main by lazy { Handler(Looper.getMainLooper()) }  // lazy: unit tests have no main looper
 
     /** WMO weather code to a picture; a clear or mostly clear night is the moon. */
