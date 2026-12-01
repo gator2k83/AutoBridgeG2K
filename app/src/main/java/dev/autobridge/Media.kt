@@ -308,7 +308,7 @@ class AudioOut(private val audio: AudioManager, private val onFocusLost: () -> U
                 // Lost for good (FM, another app): forget it, so the next song from the phone asks again.
                 if (change == AudioManager.AUDIOFOCUS_LOSS) synchronized(this) { focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null }
                 if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) onFocusLost()
-            }.build().also { audio.requestAudioFocus(it) }
+            }.build().takeIf { audio.requestAudioFocus(it) != AudioManager.AUDIOFOCUS_REQUEST_FAILED }  // refused: ask again next time
     }
 
     /** Start/stop from the phone. Players stay open between sounds; voice and system sounds pause when stopped. */

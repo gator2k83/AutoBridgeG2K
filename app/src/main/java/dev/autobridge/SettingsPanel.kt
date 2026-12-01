@@ -342,7 +342,7 @@ class SettingsPanel(
     fun refresh() {
         // The Sierra picture and name, the Silverado's name (no Silverado picture yet), or any other car's own model name.
         val sierra = Settings.sierra(context)
-        val name = when { silverado -> "SILVERADO EV"; sierra -> "SIERRA EV"; else -> s.model.uppercase().ifBlank { "SIERRA EV" } }
+        val name = when { silverado -> "SILVERADO EV"; sierra -> "SIERRA EV"; else -> s.model.uppercase().ifBlank { s.make.uppercase() } }
         val first = name.substringBefore(' ')
         truckName.text = SpannableStringBuilder(name).apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, first.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         truckName.setTextSize(TypedValue.COMPLEX_UNIT_PX, (if (name.length > 9) 56f else 76f) * k)  // a longer name on one line

@@ -46,8 +46,8 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
     private var logAt = 0L
 
     // Width-scaled like the mockup; a shorter screen than the Sierra's (wide, short) is held to its height so the buttons fit.
-    // Silverado unchanged.
-    private val k0 = resources.displayMetrics.let { if (Settings.silverado(c)) it.widthPixels / 2012f else minOf(it.widthPixels / 2012f, it.heightPixels / 1650f) }
+    // A wide screen (Silverado EV) stays width-scaled. Screen shape decides, not the make.
+    private val k0 = resources.displayMetrics.let { if (Settings.wide(c)) it.widthPixels / 2012f else minOf(it.widthPixels / 2012f, it.heightPixels / 1650f) }
     private val scene = Scene()
     private val gear = IconButton(true).apply { contentDescription = "Settings"; setOnClickListener { onSettings() } }
     private val logBtn = IconButton(false).apply { contentDescription = "Send the log to the phone"; setOnClickListener { onLog() } }
@@ -83,7 +83,11 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         state = parse(lines).let { if (noWifi && it.failed == null && it.step <= 1) State(1, NO_WIFI) else it }
         rollTo(state.step.toFloat())
         showButtons(); scene.invalidate()
+        // The problem is only drawn: TalkBack reads it, and says it once when it appears.
+        val why = state.failed.takeIf { failed() }
+        if (why != spoken) { spoken = why; scene.contentDescription = why ?: "AutoBridge is connecting"; why?.let { scene.announceForAccessibility(it) } }
     }
+    private var spoken: String? = "unset"
 
     /** The app came back to the front, or settings closed: the hotspot details may have changed. */
     fun recheck() = update()

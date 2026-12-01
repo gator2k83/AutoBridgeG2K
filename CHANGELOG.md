@@ -3,6 +3,20 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.53-dev (December 1, 2026, Dev AutoBridge only, truck and phone apps)
+- What's new screen from AutoBridge 0.8.25: once after each update, in Park, on the start screen, in the dulled Sierra look.
+- Nightly-audit fixes from AutoBridge: the Wi-Fi check reads at most 1 KB, the driver card stops searching for an app the truck doesn't have, the song wave redraws 30 times a second.
+- Review fixes:
+  - The vehicle is decided in one place (start screen size by screen shape, the Sierra picture only on a Sierra, the make as a fallback name, one model-name table).
+  - The chosen EQ preset's first light is a steady grey, visible with the EQ off.
+  - The driver card reads the song inside the app instead of asking the system each second.
+  - A refused music focus is asked for again.
+  - Logs and screenshots go only encrypted: type the pairing code into the phone first.
+  - What's new never shows over Settings or Weather, or as a flash on connect.
+  - The floating gear can't be dragged while driving.
+  - Bigger words on the truck bar (the trip's kWh-used line is gone).
+  - TalkBack reads the start screen's problem.
+
 ## 0.8.52-dev (December 1, 2026, Dev AutoBridge only, truck app only)
 - Sierra Settings: red lamps are dulled and 40% of the button's width, like the EQ top row; every button and card outline is dulled.
 - Sierra EQ: the presets and top-row buttons get the dulled outline too.

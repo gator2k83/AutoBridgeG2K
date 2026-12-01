@@ -462,7 +462,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
                     if (state == CHARGING) c.drawPath(BOLT, fill(color))
                 }
             }
-            word(c, WORDS[state], 292f, 38f, WHITE)
+            word(c, WORDS[state], 296f, 44f, WHITE)
         }
         companion object {
             const val CHARGING = 4  // after BarText.Port's HIDDEN, CLOSED, PLUGGED, OPEN
@@ -483,8 +483,8 @@ class TruckBar(context: Context) : FrameLayout(context) {
             val v = pct
             gauge(c, v?.div(100f), if (v != null && v <= 15) LOW else if (v != null && v <= 30) AMBER else MINT)
             word(c, range, 180f, if (range.length > 3) 82f else 96f, WHITE, bold = true)
-            word(c, unit, 226f, 40f, MUTED)
-            word(c, kwh, 306f, 38f, WHITE)
+            word(c, unit, 228f, 44f, MUTED)
+            word(c, kwh, 306f, 44f, WHITE)
         }
     }
 
@@ -498,16 +498,16 @@ class TruckBar(context: Context) : FrameLayout(context) {
         override fun draw320(c: Canvas) {
             gauge(c, per?.div(SCALE), MINT)
             word(c, String.format(java.util.Locale.US, "%.1f", per ?: 0f), 170f, 92f, WHITE, bold = true)
-            word(c, if (miles) "mi/kWh" else "km/kWh", 212f, 34f, MUTED)
-            word(c, String.format(java.util.Locale.US, "%.1f kWh", wh / 1000f), 252f, 32f, MUTED)
-            word(c, dist, 306f, 40f, WHITE, bold = true)
+            // Readable at a glance (44/320 at least); the kWh used line made room for that.
+            word(c, if (miles) "mi/kWh" else "km/kWh", 222f, 44f, MUTED)
+            word(c, dist, 306f, 44f, WHITE, bold = true)
         }
         companion object { const val SCALE = 4f }  // the ring's top: 4 mi/kWh (the Sierra does about 2)
     }
 
     private class BatteryIcon(c: Context) : Icon(c) {
         private var pct: Int? = -1
-        private val truck = android.graphics.BitmapFactory.decodeResource(c.resources, R.drawable.sierra_truck)
+        private val truck = if (Settings.sierra(c)) android.graphics.BitmapFactory.decodeResource(c.resources, R.drawable.sierra_truck) else null  // no other car's picture yet
         fun set(v: Int?) {
             if (v == pct) return
             pct = v; contentDescription = v?.let { "Battery $it percent" } ?: "Battery unknown"; invalidate()

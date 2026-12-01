@@ -8,7 +8,6 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
-import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.text.TextUtils
@@ -100,7 +99,6 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val efficiency = label(Fonts.MEDIUM, WHITE)  // this trip's mi/kWh, on its own line above the trip
     private val arrive = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
     private val topRow = LinearLayout(c)
-    private val media = MediaController(c, NowPlaying.session(c).sessionToken)
     private val tick = object : Runnable {
         override fun run() { refresh(); postDelayed(this, 1000) }
     }
@@ -159,7 +157,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val showing = when {
             call != null -> { showCall(call); true }
             // While charging, music that plays wins the card; paused or no song shows the charging.
-            t.charging && media.playbackState?.state != PlaybackState.STATE_PLAYING -> { showCharging(t, now); true }
+            t.charging && NowPlaying.latestState?.state != PlaybackState.STATE_PLAYING -> { showCharging(t, now); true }
             showSong() -> true
             t.charging -> { showCharging(t, now); true }
             else -> false
@@ -275,15 +273,17 @@ class DriverCard(c: Context) : LinearLayout(c) {
 
     /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). False: show the weather instead. */
     private fun showSong(): Boolean {
-        val m = media.metadata
+        val m = NowPlaying.latest
         val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
         // "Android Auto" is the placeholder title set on connecting, before the phone says what's playing.
         if (m == null || title.isNullOrBlank() || title == "Android Auto") { showApp(null); return false }
         song.text = title
         artist.text = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
         val cover = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-        art.setImageBitmap(cover); art.visibility = if (cover == null) GONE else VISIBLE
-        val state = media.playbackState
+        // Same cover object each second: set it again only when the song's cover changes.
+        if ((art.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap !== cover) art.setImageBitmap(cover)
+        art.visibility = if (cover == null) GONE else VISIBLE
+        val state = NowPlaying.latestState
         // Sierra: paused or stopped hands the column back to the weather; the song returns when it plays again.
         if (!silverado && state?.state != PlaybackState.STATE_PLAYING) { showApp(null); return false }
         val length = m.getLong(MediaMetadata.METADATA_KEY_DURATION)
@@ -311,6 +311,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
         private var mark: Float? = null
         private var wavy = false
         private var moving = false
+        private val tick = Runnable { invalidate() }
 
         fun set(f: Float, limit: Float?, wavy: Boolean, moving: Boolean) {
             if (f == fill && limit == mark && wavy == this.wavy && moving == this.moving) return
@@ -350,7 +351,8 @@ class DriverCard(c: Context) : LinearLayout(c) {
             }
             // The thumb: a short upright line where the song is.
             c.drawLine(x, mid - height * 0.45f, x, mid + height * 0.45f, p)
-            if (moving && amp > 0f) postInvalidateOnAnimation()
+            // 30 a second is smooth for a 2 s wave (it ran at the screen's full rate the whole time music played); one pending redraw.
+            if (moving && amp > 0f) { removeCallbacks(tick); postDelayed(tick, 33) }
         }
     }
 }
@@ -384,14 +386,17 @@ class BatteryIcon : Drawable() {
 object AppIcons {
     private val cache = HashMap<String, Drawable?>()
 
-    fun of(c: Context, name: String): Drawable? = cache.getOrPut(name) {
+    // Not getOrPut: it keeps no null, so an app the truck doesn't have was looked up again every second.
+    fun of(c: Context, name: String): Drawable? = if (name in cache) cache[name] else find(c, name).also { cache[name] = it }
+
+    private fun find(c: Context, name: String): Drawable? {
         val pm = c.packageManager
         // Media apps (the truck's Media sources) and launcher apps, not counting AutoBridge itself.
         val apps = (pm.queryIntentServices(android.content.Intent("android.media.browse.MediaBrowserService"), 0).map { it.serviceInfo.applicationInfo } +
             pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.applicationInfo })
             .distinctBy { it.packageName }.filter { it.packageName != c.packageName }
         val i = CardText.sameApp(name, apps.map { pm.getApplicationLabel(it).toString() })
-        if (i < 0) null else runCatching { pm.getApplicationIcon(apps[i]) }.getOrNull()
+        return if (i < 0) null else runCatching { pm.getApplicationIcon(apps[i]) }.getOrNull()
     }
 }
 

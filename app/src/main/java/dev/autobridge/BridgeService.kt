@@ -322,7 +322,10 @@ class BridgeService : Service() {
             so.soTimeout = 5000
             val nonce = Pairing.nonce()
             so.getOutputStream().apply { write(nonce); flush() }
-            val (body, signed) = Pairing.checkSetup(code, nonce, so.getInputStream().readBytes().decodeToString())
+            // At most 1 KB (a real answer is under 250 bytes): a device on the hotspot that never stops sending can't fill memory.
+            val buf = ByteArray(1024); var n = 0; val input = so.getInputStream()
+            while (n < buf.size) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+            val (body, signed) = Pairing.checkSetup(code, nonce, buf.decodeToString(0, n))
             (signed || !signedOnly).also { if (it) replies[so] = body }
         }
         val pool = java.util.concurrent.Executors.newFixedThreadPool(64)
@@ -558,6 +561,7 @@ class BridgeService : Service() {
     /** The phone app's screenshot button: AutoBridge's screen as the driver sees it, saved next to the logs. */
     private fun sendScreenshot() {
         val ip = phoneIp ?: return
+        if (sealCode() == null) return say(NEED_CODE)
         val grab = capture
         main.post {
             // Not on the main screen: still take the driver display below.
@@ -589,6 +593,7 @@ class BridgeService : Service() {
         if (auto && now - lastAutoLog < 120_000) return
         if (auto) lastAutoLog = now
         val ip = phoneIp ?: return say("No phone found yet, so logs can't be sent")
+        if (sealCode() == null) return say(NEED_CODE)
         thread(name = "ab-logs") {
             val name = Logs.name(reason)
             val s = Settings(this)
@@ -616,6 +621,9 @@ class BridgeService : Service() {
     }
 
     /** Logs and screenshots are encrypted with the pairing code once the phone has it (it then refuses plain ones). */
+    /** Logs and screenshots hold the odometer, hotspot and screen: they go only encrypted with the pairing code. */
+    private val NEED_CODE = "Type this truck's pairing code (Settings) into AutoBridge Phone first: logs are sent only encrypted"
+
     private fun sealCode() = Settings(this).let { if (it.pairedByCode) it.pairCode else null }
 
     fun touch(action: Int, index: Int, ids: IntArray, xs: IntArray, ys: IntArray) {
@@ -690,8 +698,8 @@ class BridgeService : Service() {
     private fun readCarInfo(props: CarPropertyManager): Array<String> {
         fun read(id: Int) = runCatching { props.getProperty<Any>(id, 0).value?.toString()?.trim() ?: "" }.getOrDefault("")
         val make = read(VehiclePropertyIds.INFO_MAKE)
-        // GM reports its internal code: name the truck the way the owner would.
-        val model = read(VehiclePropertyIds.INFO_MODEL).let { if (it == "BT1CG") "Sierra EV Denali" else it }
+        // GM reports its internal code: name the truck the way the owner would (add each vehicle's code here).
+        val model = read(VehiclePropertyIds.INFO_MODEL).let { Settings.MODEL_NAMES[it] ?: it }
         if (make.isNotEmpty()) { prefs.make = make; prefs.model = model }
         return arrayOf(make, model, read(VehiclePropertyIds.INFO_MODEL_YEAR))
             .also { Log.i(TAG, "truck for Android Auto: ${it.joinToString(" ").ifBlank { "not shared" }}") }
@@ -788,6 +796,7 @@ class BridgeService : Service() {
 /** Wi-Fi details the phone is given (the car's own hotspot). */
 class Settings(private val context: Context) {
     companion object {
+        val MODEL_NAMES = mapOf("BT1CG" to "Sierra EV Denali")
         /** Only the Silverado EV's screen is this wide; the Sierra EV's is nearly square. */
         fun wide(c: Context) = c.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
         /** A Silverado EV gets GM's Chevrolet look ([Gm]); every other car the black, red-lamp one. The make decides (saved

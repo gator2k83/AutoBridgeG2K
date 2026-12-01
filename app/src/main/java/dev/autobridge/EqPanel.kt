@@ -118,7 +118,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         val litSeg = (level.coerceIn(0f, 1f) * SEGMENTS).roundToInt()
         val film = if (eq.enabled) 0.45f else 0.25f
         fun dull(c: Int) = android.graphics.Color.rgb(((c shr 16 and 0xFF) * film).toInt(), ((c shr 8 and 0xFF) * film).toInt(), ((c and 0xFF) * film).toInt())
-        val lit = IntArray(LIGHTS) { j -> if (j == 0 || litSeg > j * per) dull(colorAt(j * per + per - 1)) else LampDrawable.TOP_OFF }
+        // The first light is a fixed grey, so the chosen one shows even with the EQ off or dark light colours.
+        val lit = IntArray(LIGHTS) { j -> if (j == 0) MUTED else if (litSeg > j * per) dull(colorAt(j * per + per - 1)) else LampDrawable.TOP_OFF }
         val off = IntArray(LIGHTS) { LampDrawable.TOP_OFF }
         val current = s.eqPreset
         fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.top = if (on) lit else off }
