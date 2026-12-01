@@ -39,6 +39,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         setOnClickListener {
             s.eqCut = Equalizer.CUTS[(Equalizer.CUTS.indexOf(eq.cutHz) + 1) % Equalizer.CUTS.size]; eq.cutHz = s.eqCut; hear()
         }
+        // Press and hold: straight to off.
+        setOnLongClickListener { s.eqCut = 0; eq.cutHz = 0; performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); refresh(); true }
     }
     // Sierra: mono bass on/off.
     private val mono = StepButton(context, k, 0).apply {
@@ -60,7 +62,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
     }
     private val slots: List<View> = (1..SLOTS).map { n ->
         (if (gm) Gm.item(context, k, null, "Custom $n", 44f) { load(n) }
-        else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)); (background as LampDrawable).outline = OUTLINE_DULL })
+        else Lamp.button(context, k, "Custom $n", 27f, 18f, momentary = false) { load(n) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)); (background as LampDrawable).apply { outline = OUTLINE_DULL; strip = false } })
             .apply {
                 // Silverado: press and hold saves. Sierra: hold [HOLD_MS] while the top lights fill left to right (below);
                 // a long click still saves for TalkBack. Driving: load only, no saving.
@@ -182,6 +184,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 addView(even, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
                 // Back to settings: a gear, last in the row.
                 addView(back, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
+                for (v in listOf(aa, power, adjust, colors, crossover, mono, even, back)) (v.background as? LampDrawable)?.apply { onColor = LampDrawable.LAMP_DULL; lampShare = 0.4f }
             })
             addView(text(26f, MUTED).apply { text = "PRESETS"; letterSpacing = 0.22f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(48); bottomMargin = px(18) })
             addView(LinearLayout(context).apply {
@@ -190,7 +193,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                 // A dragged band is "Custom": no preset stays lit.
                 Equalizer.PRESETS.forEachIndexed { i, (name, gains) ->
                     val b = Lamp.button(context, k, name, 27f, 18f, momentary = false) { eq.gains = gains; bands.gains = gains.copyOf(); save(name) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)) }
-                    presetViews[name] = b
+                    presetViews[name] = b; (b.background as LampDrawable).strip = false
                     addView(b, LinearLayout.LayoutParams(0, px(100), 1f).apply { if (i > 0) marginStart = px(16) })
                 }
             })
@@ -261,7 +264,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         colors.lit = s.eqColors % COLORS.size; colors.label = COLORS[colors.lit]; colors.contentDescription = "Light colours: ${colors.label}. Tap for the next."
         val cut = eq.cutHz
         crossover.sign = cut == 0; crossover.label = "$cut Hz"; crossover.lit = Equalizer.CUTS.indexOf(cut) - 1; Lamp.lit(crossover, cut > 0)
-        crossover.contentDescription = "Crossover, " + (if (cut > 0) "cutting the bass below $cut hertz" else "off") + ". Tap for the next."
+        crossover.contentDescription = "Crossover, " + (if (cut > 0) "cutting the bass below $cut hertz" else "off") + ". Tap for the next, press and hold for off."
         Lamp.lit(even, eq.level); even.contentDescription = "Even volume, ${if (eq.level) "on" else "off"}"
         Lamp.lit(mono, eq.monoBass); mono.contentDescription = "Mono bass, ${if (eq.monoBass) "on" else "off"}"
         bands.cutHz = cut; bands.mono = eq.monoBass

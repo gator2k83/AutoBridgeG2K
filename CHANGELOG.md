@@ -3,6 +3,11 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.51-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Sierra EQ: presets and Custom 1–3 have no red strip at the bottom; their top lights show which is chosen.
+- The top row's red lamps are dulled (half bright, no glow) and 40% of the button's width.
+- Crossover: press and hold turns it straight off.
+
 ## 0.8.50-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Sierra EQ: the outlines of Custom 1–3 and of the equalizer's frame are dulled, as if under black film, like the top lights.
 

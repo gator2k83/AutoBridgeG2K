@@ -61,6 +61,15 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     /** A row of small lights centred along the top, left to right, each its colour; null none (the EQ page runs them with the music). */
     /** Also told every touch on the button (after its spring), for a press-and-hold that shows progress. */
     var touch: ((MotionEvent) -> Unit)? = null
+    /** False: no red lamp strip at all (Sierra EQ presets and Custom, shown by their top lights instead). */
+    /** The lamp's lit colour; [LAMP_DULL] (no glow) for the Sierra EQ's top row, under black film like its other lights. */
+    var onColor = LAMP_ON
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
+    /** The lamp's width as a share of the button's, centred; 0 the full width less the side margins (Sierra EQ top row: 0.4). */
+    var lampShare = 0f
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
+    var strip = true
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
     var top: IntArray? = null
         set(v) { if (!(field contentEquals v)) { field = v; invalidateSelf() } }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,16 +86,19 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     override fun draw(c: Canvas) {
         val b = bounds
         shape.bounds = b; shape.draw(c)
-        lamp.set(b.left + 12 * k, b.bottom - 16 * k, b.right - 12 * k, b.bottom - 11 * k)
-        if (on) { glow.color = 0x66FF2A45; c.drawRoundRect(lamp, 2.5f * k, 2.5f * k, glow) }
-        val color = if (on) LAMP_ON else LAMP_OFF
-        if (color != shaded) {  // a real lamp dims where its curved lens turns away at each end
-            val dim = (color and 0xFFFFFF) or 0x55000000
-            p.shader = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(dim, color, color, dim), floatArrayOf(0f, 0.2f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            shaded = color
+        if (strip) {
+            val inset = if (lampShare > 0f) b.width() * (1 - lampShare) / 2 else 12 * k
+            lamp.set(b.left + inset, b.bottom - 16 * k, b.right - inset, b.bottom - 11 * k)
+            if (on && onColor == LAMP_ON) { glow.color = 0x66FF2A45; c.drawRoundRect(lamp, 2.5f * k, 2.5f * k, glow) }
+            val color = if (on) onColor else LAMP_OFF
+            if (color != shaded) {  // a real lamp dims where its curved lens turns away at each end
+                val dim = (color and 0xFFFFFF) or 0x55000000
+                p.shader = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(dim, color, color, dim), floatArrayOf(0f, 0.2f, 0.8f, 1f), Shader.TileMode.CLAMP)
+                shaded = color
+            }
+            p.shader?.setLocalMatrix(android.graphics.Matrix().apply { setScale(lamp.width(), 1f); postTranslate(lamp.left, 0f) })
+            p.style = Paint.Style.FILL; c.drawRoundRect(lamp, 2.5f * k, 2.5f * k, p)
         }
-        p.shader?.setLocalMatrix(android.graphics.Matrix().apply { setScale(lamp.width(), 1f); postTranslate(lamp.left, 0f) })
-        p.style = Paint.Style.FILL; c.drawRoundRect(lamp, 2.5f * k, 2.5f * k, p)
         top?.let { row ->
             val gap = 22 * k; val w = 14 * k; val x0 = b.exactCenterX() - ((row.size - 1) * gap + w) / 2
             for ((i, color) in row.withIndex()) {
@@ -105,6 +117,7 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     companion object {
         const val LAMP_OFF = 0xFF2B0A0F.toInt()
         const val LAMP_ON = 0xFFE8243C.toInt()  // a tad below full red
+        const val LAMP_DULL = 0xFF74121E.toInt()  // LAMP_ON at half
         const val TOP_OFF = 0xFF2A2D31.toInt()  // an unlit top light, as on the EQ's step buttons
     }
 }
