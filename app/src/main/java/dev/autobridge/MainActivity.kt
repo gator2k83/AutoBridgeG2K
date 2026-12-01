@@ -112,7 +112,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         ClusterNav.resumed(this)
         BridgeService.onVideoActive = { active ->
             panel.ready(active)
-            if (active) WhatsNew.hide() else whatsNew()
+            whatsNew()  // a connect or disconnect while parked: still shown, over Android Auto too
             // A moment to see Android Auto's badge turn blue and the truck's lights come on, then the picture.
             if (active) panel.postDelayed({ if (BridgeService.instance?.video != null) panel.visibility = View.GONE }, 800)
             else { panel.visibility = View.VISIBLE; applyBar() }
@@ -129,7 +129,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         settingsPanel.shown(true)
         resumed = true
         root.requestLayout()  // measure again now that the bars are as set
-        whatsNew()  // once after an update, in Park, on the start screen
+        whatsNew()  // once after an update, in Park
     }
 
     override fun onPause() {
@@ -147,7 +147,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     private var resumed = false
 
-    /** What's new, a second later (a connect briefly ends the old session first): only on the start screen, nothing over it. */
+    /** What's new, a second later (a connect briefly ends the old session first), never over Settings or Weather. */
     private fun whatsNew() = root.postDelayed({
         if (resumed && settingsPanel.visibility != View.VISIBLE && weatherCard.visibility != View.VISIBLE) WhatsNew.maybeShow(this)
     }, 1000)
