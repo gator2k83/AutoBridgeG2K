@@ -117,7 +117,10 @@ class BridgeService : Service() {
         instance = this
         Logs.startCapture(this)
         Trip.load(this)
-        Settings(this).let { s -> Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled }
+        Settings(this).let { s ->
+            Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled
+            Equalizer.music.cutHz = s.eqCut; Equalizer.music.monoBass = s.eqMono; Equalizer.music.level = s.eqLevel  // set only from the Sierra page; off elsewhere
+        }
         audio = AudioOut(getSystemService(AudioManager::class.java)) { say("The car took the speakers (another audio source started)") }
         // At boot only connectedDevice is allowed; the screen upgrades to media + mic when it opens.
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
@@ -843,6 +846,11 @@ class Settings(private val context: Context) {
     var eqGains: String? get() = p.getString("eqGains", null); set(v) = p.edit().putString("eqGains", v).apply()
     var eqEnabled: Boolean get() = p.getBoolean("eqOn", true); set(v) = p.edit().putBoolean("eqOn", v).apply()
     var eqAdjust: Boolean get() = p.getBoolean("eqAdjust", true); set(v) = p.edit().putBoolean("eqAdjust", v).apply()
+    /** The Sierra EQ's crossover in Hz (one of [Equalizer.CUTS]; 0 off) and mono bass. */
+    var eqCut: Int get() = p.getInt("eqCut", 0); set(v) = p.edit().putInt("eqCut", v).apply()
+    var eqMono: Boolean get() = p.getBoolean("eqMono", false); set(v) = p.edit().putBoolean("eqMono", v).apply()
+    /** The Sierra EQ's Even volume (Equalizer.level). */
+    var eqLevel: Boolean get() = p.getBoolean("eqLevel", false); set(v) = p.edit().putBoolean("eqLevel", v).apply()
     /** The Sierra EQ's light colours: an index into EqPanel's COLORS. */
     var eqColors: Int get() = p.getInt("eqColors", 0); set(v) = p.edit().putInt("eqColors", v).apply()
     var eqPreset: String get() = p.getString("eqPreset", "Flat") ?: "Flat"; set(v) = p.edit().putString("eqPreset", v).apply()

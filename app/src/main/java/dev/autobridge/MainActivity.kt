@@ -97,8 +97,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         BridgeService.onStatus = { panel.status(it) }
         BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it) }
         BridgeService.capture = ::screenshot
-        BridgeService.onMoving = { moving -> if (moving) wifiDialog?.dismiss(); settingsPanel.movingChanged() }
+        BridgeService.onMoving = { moving -> if (moving) wifiDialog?.dismiss(); settingsPanel.movingChanged(); dot.moving() }
         truckBar.show(BridgeService.latestTruck)
+        dot.moving()
         BridgeService.instance?.fullForeground()
         ClusterNav.resumed(this)
         BridgeService.onVideoActive = { active ->

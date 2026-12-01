@@ -25,6 +25,7 @@ object Gm {
     const val BLUE = 0xFF3D8BFF.toInt()  // GM's lit dash and AUTO ring
     const val DIM = 0xFF8E9BB0.toInt()   // small grey labels
     const val RULE = 0x1FFFFFFF
+    const val WHITE = 0xFFF1F3F4.toInt()  // the Silverado keeps the brighter white; the Sierra's [dev.autobridge.WHITE] is dimmer
 
     /** The screen behind everything: near-black at the top, navy, and a soft blue light low down. */
     class Glass : Drawable() {

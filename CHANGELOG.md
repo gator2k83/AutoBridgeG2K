@@ -3,6 +3,18 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.24 (December 1, 2026, truck app only)
+The Sierra equalizer from the test builds:
+- Crossover: each tap cuts the bass below 40, 50, 60, 80, 100 or 120 Hz, then off; press and hold turns it straight off. A dashed red line marks the cut on the bands.
+- Mono bass: the bass below 150 Hz is the same on left and right; above that stays stereo.
+- Even volume (off by default): slowly evens out loud and quiet songs (at most 10 dB down, 6 dB up) and never boosts silence.
+- Louder: the automatic cut that stops boosts from clipping takes only half the boost and leaves out bass the crossover already removes.
+- New layout: Android Auto first in the top row (nearest the driver), Custom 1-3 before the presets. The chosen preset or Custom shows a row of small lights on top that pulse with the music; Android Auto's red lamp is on while it's connected.
+- Saving a Custom: hold it 1.2 s while its top lights fill; they blink when saved.
+- Black-film look: the lamps and outlines on the EQ page are dulled (half bright, no glow).
+- While driving: the floating gear turns into the EQ icon and opens just the equalizer. Presets, Custom 1-3 and Android Auto work; everything else waits until you park, and Settings opens only in Park.
+- White text is a little dimmer on the Sierra (it glowed on the truck's screen). The Silverado and Cadillac are unchanged.
+
 ## 0.8.23 (November 30, 2026, truck app only)
 - Start screen: the times in the status lines start over when the phone reconnects, and TalkBack reads the current step or the problem. The error title follows one rule everywhere ("Truck hotspot not set", "Android Auto disconnected"). The Silverado's status lines use GM's navy greys.
 - Silverado EV: the hotspot and Forget dialogs keep finger-sized buttons on the short screen. Settings hint text is easier to read.
