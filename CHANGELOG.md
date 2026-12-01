@@ -3,6 +3,18 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.27 (December 1, 2026, truck app and phone app)
+Update both apps: the truck app from the Play Store test, and AutoBridge Phone 0.8.27 from the link above. Settings says whether the two are the right pair.
+- In line with the Dev AutoBridge test builds (0.8.40-0.8.57-dev, tested in the truck).
+- One music at a time: when the truck's radio or its own music takes the speakers, Android Auto goes quiet and the phone's song pauses; a chime only quiets it for a moment.
+- Weather card: the next 5 hours with the sky, on a map around you (Sierra: hold P in Park).
+- Trip efficiency comes from the battery the truck really used, like GM's Current Trip.
+- Hotspot details stay put: until the pairing code is typed on the phone, Test no longer changes saved hotspot details.
+- New pairing codes are 16 letters; a 12-letter code you already have keeps working.
+- Logs go to the phone only encrypted with the pairing code, and no longer mention your route.
+- Sierra: a lamp that's off shows no bar; music wins over charging on the driver card; the truck bar explains its taps to TalkBack.
+- The phone app sends its version inside its signed Wi-Fi answer, and a truck on 0.8.26 still sees it.
+
 ## 0.8.26 (December 1, 2026, truck app and phone app)
 Update both apps: the truck app from the Play Store test, and AutoBridge Phone from the link above.
 - Settings shows the truck app's and the phone app's versions with their release dates, and says when the phone app needs updating to match.
