@@ -1,3 +1,5 @@
+import java.time.LocalDate
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,12 +11,16 @@ android {
     ndkVersion = "28.2.13676358"
     useLibrary("android.car")
 
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
         applicationId = "dev.autobridge.car"
         minSdk = 29
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
+        // Shown in the truck's Settings next to each app's version. The build day, or -PreleaseDate=YYYY-MM-DD.
+        buildConfigField("String", "RELEASE_DATE", "\"${(findProperty("releaseDate") as String?) ?: LocalDate.now()}\"")
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
     }

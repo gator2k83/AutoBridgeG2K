@@ -99,7 +99,7 @@ class RelayService : Service() {
         // Logs and the log-request line only from the truck we're relaying for; each upload on its own thread.
         listen("car log", "The truck is sending a file", InetSocketAddress(LOG_PORT)) { s -> if (fromCar(s)) thread { saveLog(s) } }
         listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> limited(s, setupSlots) { sendSetup(s) } }
-        listen("car log line", "The truck is ready to send logs", InetSocketAddress(LOG_REQUEST_PORT)) { s -> if (fromCar(s)) { carLine?.let { runCatching { it.close() } }; carLine = s } }
+        listen("car log line", "The truck is ready to send logs", InetSocketAddress(LOG_REQUEST_PORT)) { s -> if (fromCar(s)) { carLine?.let { runCatching { it.close() } }; carLine = s; tellVersion(s) } }
         say("Ready. Waiting for the truck.")
     }
 
@@ -119,6 +119,16 @@ class RelayService : Service() {
         if (!slots.tryAcquire()) { runCatching { s.close() }; return }
         val deadline = deadlines.schedule({ runCatching { s.close() } }, HANDSHAKE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         thread { try { work() } finally { deadline.cancel(false); slots.release() } }
+    }
+
+    /**
+     * 'V', this app's version and release date, a newline: shown in the truck's Settings. Older trucks only act on 'L'
+     * and 'S' on this line and skip everything else, so the text must never hold those two letters.
+     */
+    private fun tellVersion(s: Socket) {
+        val name = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val line = "V$name|${BuildConfig.RELEASE_DATE}".filter { it != 'L' && it != 'S' } + "\n"
+        runCatching { s.getOutputStream().apply { write(line.toByteArray()); flush() } }
     }
 
     /** [arrived] is what the status screen says when this side connects, in plain words. */

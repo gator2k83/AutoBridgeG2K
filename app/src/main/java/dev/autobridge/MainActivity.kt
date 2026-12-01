@@ -109,7 +109,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         ClusterNav.resumed(this)
         BridgeService.onVideoActive = { active ->
             panel.ready(active)
-            if (active) WhatsNew.hide() else WhatsNew.maybeShow(this)
+            WhatsNew.maybeShow(this)  // over Android Auto too: the phone is back within a second of an update
             // A moment to see Android Auto's badge turn blue and the truck's lights come on, then the picture.
             if (active) panel.postDelayed({ if (BridgeService.instance?.video != null) panel.visibility = View.GONE }, 800)
             else { panel.visibility = View.VISIBLE; applyBar() }
@@ -127,7 +127,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         resumed = true
         root.requestLayout()  // measure again now that the bars are as set
         root.post(::logScreenShape)
-        root.post { WhatsNew.maybeShow(this) }  // once after an update, in Park, on the start screen
+        root.post { WhatsNew.maybeShow(this) }  // once after an update, in Park
     }
 
     /**

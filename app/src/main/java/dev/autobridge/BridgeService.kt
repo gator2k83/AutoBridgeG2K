@@ -555,6 +555,11 @@ class BridgeService : Service() {
                         if (b < 0) break
                         if (b == 'L'.code) sendLogs("phone")
                         if (b == 'S'.code) sendScreenshot()
+                        if (b == 'V'.code) {  // the phone app's version and release date, up to the newline
+                            val line = StringBuilder()
+                            while (line.length < 64) { val c = input.read(); if (c < 0 || c == '\n'.code) break; line.append(c.toChar()) }
+                            Settings(this).phoneApp = line.toString()
+                        }
                     }
                 }
             } catch (_: IOException) { /* phone app gone or older; try again shortly */ }
@@ -834,6 +839,8 @@ class Settings(private val context: Context) {
     var aaHidden: Int get() = p.getInt("aaHidden", 0); set(v) { p.edit().putInt("aaHidden", v).commit() }
     /** The screen has laid out with the curved edge in use (0.8.25+), so the saved width includes it. */
     var edgeLaidOut: Boolean get() = p.getBoolean("edgeLaidOut", false); set(v) { if (v != edgeLaidOut) p.edit().putBoolean("edgeLaidOut", v).apply() }
+    /** "0.8.26|2026-12-01" as the phone app last told us (0.8.26+); empty until then. */
+    var phoneApp: String get() = p.getString("phoneApp", "") ?: ""; set(v) { if (v != phoneApp) p.edit().putString("phoneApp", v).apply() }
     /** An end-of-drive log didn't reach the phone; it goes at the next connection. */
     var logOwed: Boolean get() = p.getBoolean("logOwed", false); set(v) { p.edit().putBoolean("logOwed", v).commit() }  // commit: the truck may power off next
     /** H.265 failed to start in this app version; each update tries it again. */

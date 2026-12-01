@@ -38,7 +38,7 @@ class SettingsPanel(
     private val silverado = Settings.silverado(context)
 
     private val phone = fact()
-    private val version = sysValue(); private val picture = sysValue(); private val sound = sysValue()
+    private val version = sysValue(); private val phoneVersion = sysValue(); private val picture = sysValue(); private val sound = sysValue()
     /** Typed once into AutoBridge Phone: proves to each side it's talking to the other, not someone else on the hotspot. */
     private val pairing = sysValue().apply {
         typeface = Typeface.MONOSPACE; text = masked(s.pairCode)
@@ -138,7 +138,7 @@ class SettingsPanel(
             addView(View(context).apply { setBackgroundColor(0xFF2A2D31.toInt()) }, LinearLayout.LayoutParams(-1, px(2)).apply { topMargin = px(18) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound, "Pairing code" to pairing)) {
+                for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneVersion, "Picture" to picture, "Sound" to sound, "Pairing code" to pairing)) {
                     addView(LinearLayout(context).apply {
                         addView(text(22f, MUTED).apply { text = if (value === pairing) "Pairing code (hold to show)" else key; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(px(190), -1))
                         addView(value, LinearLayout.LayoutParams(0, -2, 1f))
@@ -257,9 +257,9 @@ class SettingsPanel(
             addView(pairing.size(78f).apply { typeface = Fonts.of(context, Fonts.MEDIUM); letterSpacing = 0.14f })
             addView(Gm.item(context, k, Gm.Icon.PENCIL, "New code", 36f, 72) { confirmNewCode() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
             addView(gap(18))
-            for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound)) {
+            for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneVersion, "Picture" to picture, "Sound" to sound)) {
                 addView(LinearLayout(context).apply {
-                    addView(Gm.text(context, k, 40f, Gm.DIM).apply { text = key }, LinearLayout.LayoutParams(px(190), -2))
+                    addView(Gm.text(context, k, 40f, Gm.DIM).apply { text = key; maxLines = 1 }, LinearLayout.LayoutParams(px(250), -2))
                     addView(value.size(40f), LinearLayout.LayoutParams(0, -2, 1f))
                 })
             }
@@ -378,7 +378,10 @@ class SettingsPanel(
         hotspot.text = s.ssid.ifEmpty { "Not set" }
         hotspotDetail.text = if (s.bssid.isEmpty()) (if (silverado) "Enter it with Edit, then tap Check Wi-Fi" else "Open AutoBridge Phone, or Edit") else "${s.bssid} · password ${if (s.password.isEmpty()) "missing" else "saved"}"
         voiceDetail.text = if (VoiceAssistant.held(context)) "Google, through the phone" else "Truck assistant"  // the whole status didn't fit
-        version.text = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
+        version.text = released(runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—", BuildConfig.RELEASE_DATE)
+        // The phone app tells the truck its version over the log line (0.8.26 and newer); an older one never does.
+        phoneVersion.text = s.phoneApp.split("|").let { if (it[0].isEmpty()) "Update the phone app" else released(it[0], it.getOrNull(1)) }
+        phoneVersion.contentDescription = if (s.phoneApp.isEmpty()) "Phone app version not known: AutoBridge Phone 0.8.26 or newer reports it" else null
         val service = BridgeService.instance
         val video = service?.video
         phone.text = BridgeService.phoneName ?: "No phone yet"
@@ -467,6 +470,11 @@ class SettingsPanel(
     private fun small(label: String, onClick: () -> Unit) = Lamp.button(context, k, label, size = 24f, cut = 14f, onClick = onClick).apply {
         minWidth = px(120); setPadding(px(22), 0, px(22), px(6))
     }
+
+    /** "0.8.26 · Dec 1, 2026" from a version and an ISO date (the date left off if it doesn't parse). */
+    private fun released(name: String, iso: String?) = iso?.let { d ->
+        runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US)) }.getOrNull()
+    }?.let { "$name · $it" } ?: name
 
     /** All but the last 4 characters as dots, dashes kept: enough to match it with the phone, not enough to use. */
     private fun masked(code: String) = code.mapIndexed { i, ch -> if (ch == '-' || i >= code.length - 4) ch else '•' }.joinToString("")
