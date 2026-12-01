@@ -12,7 +12,6 @@ import java.net.URL
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
-import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
@@ -23,12 +22,14 @@ import kotlin.math.roundToInt
  * Service for warnings. No signal: the last forecast stays. Everything is kept metric and converted for display.
  */
 object Weather {
+    class Hour(val name: String, val icon: String, val temp: Int, val pop: Int)
     class Day(val name: String, val icon: String, val high: Int, val low: Int)
 
     /** One moment: °C, % humidity, hPa, metres of visibility, km/h, mm of rain or snow in the hour (or 15 min). */
     class Sample(
         val time: LocalDateTime, val temp: Double, val feels: Double, val humidity: Int, val dew: Double, val pressure: Double,
         val visibility: Double, val wind: Double, val windDir: Int, val pop: Int, val rain: Double, val code: Int,
+        val day: Boolean = true,
     )
     class Daily(val date: LocalDate, val code: Int, val high: Double, val low: Double, val pop: Int, val uv: Double)
     class Alert(val title: String, val text: String, val ends: ZonedDateTime?)
@@ -48,10 +49,9 @@ object Weather {
     private var busy = false
     private val main by lazy { Handler(Looper.getMainLooper()) }  // lazy: unit tests have no main looper
 
-    /** WMO weather code to a picture. */
-    fun icon(code: Int): String = when (code) {
-        0 -> "☀️"
-        1, 2 -> "🌤️"
+    /** WMO weather code to a picture; a clear or mostly clear night is the moon. */
+    fun icon(code: Int, day: Boolean = true): String = when (code) {
+        0, 1, 2 -> if (!day) "🌙" else if (code == 0) "☀️" else "🌤️"
         3 -> "☁️"
         45, 48 -> "🌫️"
         in 51..67, in 80..82 -> "🌧️"
@@ -71,9 +71,36 @@ object Weather {
 
     fun temp(c: Double, fahrenheit: Boolean) = (if (fahrenheit) c * 9 / 5 + 32 else c).roundToInt()
 
-    /** The driver display's 5 days. */
+    /** The Silverado driver display's 5 days. */
     fun days(fahrenheit: Boolean): List<Day> = upcoming(forecast).take(5).mapIndexed { i, d ->
-        Day(if (i == 0) "Today" else d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US), icon(d.code), temp(d.high, fahrenheit), temp(d.low, fahrenheit))
+        Day(if (i == 0) "Today" else d.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.US), icon(d.code), temp(d.high, fahrenheit), temp(d.low, fahrenheit))
+    }
+
+    /** Right now: the current reading, or this hour's forecast when that reading is over an hour old (no signal). */
+    fun current(f: Forecast, at: LocalDateTime = LocalDateTime.now()): Sample =
+        if (!f.now.time.isBefore(at.minusHours(1))) f.now else f.hours.lastOrNull { !it.time.isAfter(at) } ?: f.now
+
+    /** The driver display's next 5 hours: Now, then the next 4 hours ("5 PM", or "17:00" with [h24]). */
+    fun hours(fahrenheit: Boolean, h24: Boolean, at: LocalDateTime = LocalDateTime.now(), f: Forecast? = forecast): List<Hour> {
+        f ?: return emptyList()
+        val now = current(f, at)
+        val pop = f.hours.lastOrNull { !it.time.isAfter(at) }?.pop ?: 0  // the current reading has no rain chance; this hour's does
+        val next = f.hours.filter { it.time.isAfter(at) }.take(4)
+        val fmt = java.time.format.DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h a", Locale.US)
+        return listOf(Hour("Now", icon(now.code, now.day), temp(now.temp, fahrenheit), pop)) +
+            next.map { Hour(it.time.format(fmt), icon(it.code, it.day), temp(it.temp, fahrenheit), it.pop) }
+    }
+
+    /** The kind of sky for a WMO code: sun, partly, snow, rain or cloud. */
+    fun kind(code: Int) = when (code) {
+        0 -> "sun"; 1, 2 -> "partly"; in 71..77, 85, 86 -> "snow"; in 51..67, in 80..82, in 95..99 -> "rain"; else -> "cloud"
+    }
+
+    /** The sky behind the driver display's hours, from right now: sun, partly, cloud, rain, snow or night. */
+    fun sky(f: Forecast?, at: LocalDateTime = LocalDateTime.now()): String {
+        f ?: return ""
+        val now = current(f, at)
+        return if (!now.day && now.code in 0..2) "night" else kind(now.code)
     }
 
     /** The forecast's days from today on: a forecast kept from yesterday (no signal) doesn't call yesterday "Today". */
@@ -90,7 +117,7 @@ object Weather {
         }.getOrNull() ?: run { problem = "No location yet"; main.post { onUpdate?.invoke() }; return }
         busy = true; problem = ""
         val lat = (loc.latitude * 100).roundToInt() / 100.0; val lon = (loc.longitude * 100).roundToInt() / 100.0  // about 1 km: the right town
-        val vars = "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,pressure_msl,visibility,wind_speed_10m,wind_direction_10m,precipitation,weather_code"
+        val vars = "is_day,temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,pressure_msl,visibility,wind_speed_10m,wind_direction_10m,precipitation,weather_code"
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=$vars&hourly=$vars,precipitation_probability" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max" +
             "&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=8&forecast_days=7&timezone=auto"
@@ -130,6 +157,7 @@ object Weather {
             s.num("dew_point_2m", i), s.num("pressure_msl", i), s.num("visibility", i), s.num("wind_speed_10m", i),
             s.num("wind_direction_10m", i).toInt(), s.num("precipitation_probability", i).let { if (it.isNaN()) 0 else it.toInt() },
             s.num("precipitation", i).let { if (it.isNaN()) 0.0 else it }, s.num("weather_code", i).toInt(),
+            s.num("is_day", i).let { it.isNaN() || it != 0.0 },
         )
         val h = o.getJSONObject("hourly"); val d = o.getJSONObject("daily")
         val q = o.optJSONObject("minutely_15")

@@ -67,8 +67,33 @@ class EqualizerTest {
         val eq = Equalizer().apply { gains = FloatArray(10) { 12f } }  // everything +12 dB
         val loud = sine(1000.0, 30000.0); val before = rms(loud)
         eq.process(loud)
-        // The preamp takes 12 dB off first, so a near-full-scale tone stays the same level instead of clipping.
-        assertEquals(0.0, db(rms(loud), before), 1.0)
+        // The preamp takes half (6 dB) off first; the limiter eases the rest into full scale instead of wrapping around.
+        assertEquals(1.5, db(rms(loud), before), 1.5)
+    }
+
+    /** dB change of the last of [seconds] one-second buffers of a 1 kHz tone at [amp], through Even volume only. */
+    private fun evened(amp: Double, seconds: Int): Double {
+        val eq = Equalizer().apply { enabled = false; level = true }
+        var change = 0.0
+        repeat(seconds) { val pcm = sine(1000.0, amp); val before = rms(pcm); eq.process(pcm); change = db(rms(pcm), before) }
+        return change
+    }
+
+    @Test fun evenVolumeSettlesLoudAndQuietSongsTowardOneLevel() {
+        assertEquals(-1.0, evened(16000.0, 1), 0.6)     // about -9 dBFS: turned down slowly, 1 dB a second...
+        assertEquals(-6.8, evened(16000.0, 15), 0.5)    // ...until it sits at -16 dBFS
+        assertEquals(-10.0, evened(32000.0, 20), 0.5)   // very loud: no more than 10 dB down
+        assertEquals(6.0, evened(1000.0, 15), 0.5)      // quiet (about -33 dBFS): at most 6 dB up
+        val silence = ByteArray(48_000 * 4)
+        Equalizer().apply { enabled = false; level = true }.process(silence)
+        assertTrue(silence.all { it == 0.toByte() })   // silence is never boosted
+    }
+
+    @Test fun thePreampTakesHalfTheBoostAndSkipsWhatTheCrossoverCuts() {
+        val bass = FloatArray(10).also { it[0] = 12f }  // 32 Hz +12 dB
+        assertEquals(-6.0, through(Equalizer().apply { gains = bass }, 1000.0), 0.5)  // half of 12 dB off everything
+        // A 120 Hz crossover cuts that boost away, so the rest of the music isn't turned down for it.
+        assertEquals(0.0, through(Equalizer().apply { gains = bass; cutHz = 120 }, 1000.0), 0.5)
     }
 
     @Test fun offIsBypassAndSettingsSurviveEncoding() {
@@ -104,7 +129,7 @@ class EqualizerTest {
     @Test fun airShelfLiftsTheTopEndAndLeavesTheMids() {
         val up = { f: Double -> Equalizer().apply { gains = FloatArray(10).also { it[9] = 6f } }.let { eq ->
             val pcm = sine(f, 4000.0); val before = rms(pcm); eq.process(pcm); db(rms(pcm), before) } }
-        // Measured after the automatic preamp (-6 dB here), so the lift shows as the gap between 16 kHz and 1 kHz.
+        // Measured after the automatic preamp (-3 dB here), so the lift shows as the gap between 16 kHz and 1 kHz.
         assertEquals(6.0, up(16_000.0) - up(1000.0), 1.0)
         assertEquals(0.0, up(1000.0) - up(250.0), 0.3)
     }

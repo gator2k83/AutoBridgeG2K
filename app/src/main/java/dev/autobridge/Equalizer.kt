@@ -9,8 +9,8 @@ import kotlin.math.sin
 /**
  * A 10-band graphic EQ for Android Auto's music (48 kHz, 16-bit, stereo), done in software so it
  * works on any car. Nine bands are peaking biquads and the top one is an "Air" high shelf (RBJ cookbook).
- * A preamp lowers the level by the peak of the whole curve, and a soft limiter above -1 dBFS catches
- * what still overshoots (filter ringing on transients), so boosting never hard-clips.
+ * A preamp lowers the level by half the peak of the whole curve (crossover included), and a soft limiter above
+ * -1 dBFS eases what still overshoots, so boosting never hard-clips and the music doesn't get much quieter.
  */
 class Equalizer(private val rate: Int = 48_000) {
     /** dB per band, -12..12. Replaced as a whole, so the audio thread always sees a consistent set. */
@@ -39,9 +39,13 @@ class Equalizer(private val rate: Int = 48_000) {
     private val state = Array(2) { Array(BANDS.size) { DoubleArray(4) } }  // per channel: x1 x2 y1 y2
     private var preamp = 1.0
 
+    /** Even volume (Sierra): loud songs are slowly turned down and quiet ones up a little, toward one level. */
+    @Volatile var level = false
+
     /** Processes interleaved stereo 16-bit little-endian PCM in place, then meters it while the EQ page is open. */
     fun process(pcm: ByteArray) {
         if (enabled) equalize(pcm)
+        if (level) level(pcm)
         if (metering) meter(pcm)
         processed += pcm.size / 4
     }
@@ -147,6 +151,41 @@ class Equalizer(private val rate: Int = 48_000) {
         }
     }
 
+    // ---- even volume ----
+
+    private var loud = 0.0     // mean square over the last few seconds of music (silence skipped)
+    private var levelDb = 0.0  // the gain now, moved toward the target at most RATE_DB a second
+
+    /**
+     * Measures how loud the last few seconds were and eases the gain toward [TARGET_DB]: at most 1 dB a second, between
+     * [CUT_DB] and [BOOST_DB], so a loud song settles down without pumping on every drum hit. Silence and quiet gaps
+     * between songs don't count and are never boosted. The limiter catches the rare peak a boost pushes too high.
+     */
+    private fun level(pcm: ByteArray) {
+        val n = pcm.size / 4; if (n == 0) return
+        var sum = 0.0; var i = 0
+        while (i + 1 < pcm.size) { val x = ((pcm[i].toInt() and 0xff) or (pcm[i + 1].toInt() shl 8)).toDouble(); sum += x * x; i += 2 }
+        val ms = sum / (n * 2)
+        if (ms > GATE) loud += (ms - loud) * (n / (WINDOW_S * rate)).coerceAtMost(1.0)
+        val want = if (loud <= GATE) 0.0 else (TARGET_DB - 10 * kotlin.math.log10(loud / FULL)).coerceIn(CUT_DB, BOOST_DB)
+        val stepDb = RATE_DB * n / rate
+        val from = levelDb
+        levelDb += (want - levelDb).coerceIn(-stepDb, stepDb)
+        if (from == 0.0 && levelDb == 0.0) return
+        // A straight ramp from the old gain to the new across this buffer: no step to click on.
+        val g0 = 10.0.pow(from / 20); val g1 = 10.0.pow(levelDb / 20)
+        i = 0; var f = 0
+        while (i + 3 < pcm.size) {
+            val g = g0 + (g1 - g0) * f / n
+            for (j in 0..1) {
+                val k = i + 2 * j
+                val y = softClip(((pcm[k].toInt() and 0xff) or (pcm[k + 1].toInt() shl 8)) * g)
+                pcm[k] = y.toByte(); pcm[k + 1] = (y shr 8).toByte()
+            }
+            i += 4; f++
+        }
+    }
+
     private fun bands(x0: Double, ch: Int): Double {
         var x = x0; val st = state[ch]
         for (b in active) x = step(coef[b], st[b], x)
@@ -181,16 +220,19 @@ class Equalizer(private val rate: Int = 48_000) {
         active = g.indices.filter { g[it] != 0f }.toIntArray()
         // A band coming back on starts clean: its old filter memory, from minutes ago, would click.
         for (b in active) if (b !in was) { state[0][b].fill(0.0); state[1][b].fill(0.0) }
-        // Neighbouring boosts add up, so the headroom comes from the real peak of the whole curve.
-        val peak = (0..240).maxOf { k -> gainAt(20.0 * 1000.0.pow(k / 240.0)) }
-        preamp = 1 / peak.coerceAtLeast(1.0)
+        // Neighbouring boosts add up, so the headroom comes from the real peak of the whole curve, after the crossover
+        // (a bass boost it cuts away needs none). Only half of it in dB: taking it all made Bass and Hip-hop 6-7 dB
+        // quieter than EQ off; most music has room left below full scale, and the soft limiter eases the rest.
+        val stages = if (cut > 0) coef.toList() + listOf(cutCoef, cutCoef) else coef.toList()
+        val peak = (0..240).maxOf { k -> gainAt(stages, 20.0 * 1000.0.pow(k / 240.0)) }
+        preamp = 1 / kotlin.math.sqrt(peak.coerceAtLeast(1.0))
     }
 
-    /** Linear gain of the whole EQ at [f] Hz. */
-    private fun gainAt(f: Double): Double {
+    /** Linear gain of [stages] in a row at [f] Hz. */
+    private fun gainAt(stages: List<DoubleArray>, f: Double): Double {
         val w = 2 * PI * f / rate
         val c1 = cos(w); val s1 = sin(w); val c2 = cos(2 * w); val s2 = sin(2 * w)
-        return coef.fold(1.0) { acc, c ->
+        return stages.fold(1.0) { acc, c ->
             val nr = c[0] + c[1] * c1 + c[2] * c2; val ni = -(c[1] * s1 + c[2] * s2)
             val dr = 1 + c[3] * c1 + c[4] * c2; val di = -(c[3] * s1 + c[4] * s2)
             acc * kotlin.math.sqrt((nr * nr + ni * ni) / (dr * dr + di * di))
@@ -238,6 +280,14 @@ class Equalizer(private val rate: Int = 48_000) {
             return (if (x < 0) -y else y).roundToInt().coerceIn(-32768, 32767)
         }
         private const val KNEE = 29204.0  // -1 dBFS
+        // Even volume: the level it aims for (average, not peak), how far it may move, how fast, over what stretch.
+        private const val FULL = 32768.0 * 32768.0
+        private const val TARGET_DB = -16.0  // dBFS average: most mastered music sits at -14 to -9, talk lower
+        private const val CUT_DB = -10.0
+        private const val BOOST_DB = 6.0
+        private const val RATE_DB = 1.0
+        private const val WINDOW_S = 3.0
+        private val GATE = FULL * 1e-5  // -50 dBFS: silence and fades don't count
 
         /**
          * Small moves on top of the truck's own Bose tuning (see the research report): no preset boosts more than +6 dB.

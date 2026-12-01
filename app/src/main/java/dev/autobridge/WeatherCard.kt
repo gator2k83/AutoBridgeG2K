@@ -269,7 +269,7 @@ class WeatherCard(c: Context) : FrameLayout(c) {
         val old = w.now.time.isBefore(LocalDateTime.now().minusHours(1))
         val current = if (!old) w.now else w.hours.lastOrNull { !it.time.isAfter(LocalDateTime.now()) } ?: w.now
         val code = if (today) current.code else d.code
-        sky.colors = SKY[kind(code)]
+        sky.colors = SKY[Weather.kind(code)]
         heroIcon.text = Weather.icon(code)
         heroWhen.text = if (!today) d.date.format(fmt("EEE, MMM d")) else if (old) "Updated " + w.now.time.format(fmt("EEE h:mm a")) else w.now.time.format(fmt("h:mm a"))
         heroBig.text = deg(if (today) current.temp else d.high)
@@ -482,9 +482,6 @@ class WeatherCard(c: Context) : FrameLayout(c) {
             "partly" to intArrayOf(0xFF2B4A6B.toInt(), 0xFF182838.toInt(), 0xFF0A0F15.toInt()),
             "rain" to intArrayOf(0xFF1E2C3D.toInt(), 0xFF10161E.toInt(), 0xFF06080B.toInt()),
         )
-        fun kind(code: Int) = when (code) {
-            0 -> "sun"; 1, 2 -> "partly"; in 71..77, 85, 86 -> "snow"; in 51..67, in 80..82, in 95..99 -> "rain"; else -> "cloud"
-        }
         fun rate(mmH: Double) = when {
             mmH <= 0.01 -> 0xFF3C4043.toInt(); mmH < 0.5 -> LEGEND[0]; mmH < 2.5 -> LEGEND[1]; mmH < 7.5 -> LEGEND[2]; else -> LEGEND[3]
         }

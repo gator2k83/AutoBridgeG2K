@@ -51,7 +51,6 @@ class BridgeService : Service() {
         /** Latest truck values, for the bar under Android Auto. */
         @Volatile var latestTruck = Truck()
         private var lastSpeedNs = 0L
-        private var lastRateNs = 0L
         /** Name of the phone that last connected over Bluetooth (settings page). */
         @Volatile var phoneName: String? = null
         const val EXTRA_BOOT = "boot"
@@ -122,7 +121,7 @@ class BridgeService : Service() {
             android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) DriverMap.setTurnArrows(this, false)
         Settings(this).let { s ->
             Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled
-            Equalizer.music.cutHz = s.eqCut; Equalizer.music.monoBass = s.eqMono  // set only from the Sierra page; off elsewhere
+            Equalizer.music.cutHz = s.eqCut; Equalizer.music.monoBass = s.eqMono; Equalizer.music.level = s.eqLevel  // set only from the Sierra page; off elsewhere
         }
         audio = AudioOut(getSystemService(AudioManager::class.java)) { say("The car took the speakers (another audio source started)") }
         // At boot only connectedDevice is allowed; the screen upgrades to media + mic when it opens.
@@ -716,16 +715,12 @@ class BridgeService : Service() {
                         if (g != null) Trip.update(save = true) { Trip.gear(it, g == 0x4, System.currentTimeMillis(), truck.odometerKm) }
                     }.let { truck.copy(gear = it) }
                     VehiclePropertyIds.PARKING_BRAKE_ON -> truck.copy(parkingBrake = x as? Boolean)
-                    VehiclePropertyIds.EV_BATTERY_LEVEL -> truck.copy(batteryWh = x as? Float)
+                    // This trip's energy: what left the battery, by the truck's own kWh reading (matches GM's Current Trip).
+                    VehiclePropertyIds.EV_BATTERY_LEVEL -> (x as? Float).also { wh -> Trip.update { Trip.battery(it, truck.batteryWh, wh, truck.charging) } }
+                        .let { truck.copy(batteryWh = it) }
                     VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY -> truck.copy(capacityWh = x as? Float)
                     VehiclePropertyIds.RANGE_REMAINING -> truck.copy(rangeM = x as? Float)
-                    VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> (x as? Float).also { mw ->
-                        // This trip's energy: power x time since the last reading, out of the battery while not charging (regen counts back).
-                        val dt = (v.timestamp - lastRateNs) / 1e9f
-                        val prev = truck.rateMw
-                        if (mw != null && prev != null && lastRateNs != 0L && dt in 0f..5f && !truck.charging) Trip.update { it.copy(wh = it.wh + prev / 1000f * dt / 3600f) }
-                        lastRateNs = v.timestamp
-                    }.let { truck.copy(rateMw = it) }
+                    VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> truck.copy(rateMw = x as? Float)
                     VehiclePropertyIds.EV_CHARGE_STATE -> truck.copy(chargeState = x as? Int)
                     VehiclePropertyIds.EV_CHARGE_TIME_REMAINING -> truck.copy(chargeSec = x as? Int)
                     VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT -> truck.copy(chargeLimit = x as? Float)
@@ -850,6 +845,8 @@ class Settings(private val context: Context) {
     /** The Sierra EQ's crossover in Hz (one of [Equalizer.CUTS]; 0 off) and mono bass. */
     var eqCut: Int get() = p.getInt("eqCut", 0); set(v) = p.edit().putInt("eqCut", v).apply()
     var eqMono: Boolean get() = p.getBoolean("eqMono", false); set(v) = p.edit().putBoolean("eqMono", v).apply()
+    /** The Sierra EQ's Even volume (Equalizer.level). */
+    var eqLevel: Boolean get() = p.getBoolean("eqLevel", false); set(v) = p.edit().putBoolean("eqLevel", v).apply()
     /** The Sierra EQ's light colours: an index into EqPanel's COLORS. */
     var eqColors: Int get() = p.getInt("eqColors", 0); set(v) = p.edit().putInt("eqColors", v).apply()
     var eqPreset: String get() = p.getString("eqPreset", "Flat") ?: "Flat"; set(v) = p.edit().putString("eqPreset", v).apply()

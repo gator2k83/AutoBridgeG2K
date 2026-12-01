@@ -46,6 +46,12 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         Lamp.style(this, k, 18 * k, momentary = false)
         setOnClickListener { s.eqMono = !eq.monoBass; eq.monoBass = s.eqMono; hear() }
     }
+    // Sierra: Even volume on/off. Works with the EQ on or off, so it doesn't switch the EQ on.
+    private val even = StepButton(context, k, 0).apply {
+        label = "Even"; sub = "volume"
+        Lamp.style(this, k, 18 * k, momentary = false)
+        setOnClickListener { s.eqLevel = !eq.level; eq.level = s.eqLevel; refresh() }
+    }
     private val aa: View = if (gm) Gm.item(context, k, Gm.Icon.AA, "Android Auto", 40f, 92) { toAndroidAuto() } else icon(SettingsPanel.Glyph.AA, momentary = true) { toAndroidAuto() }
     private val hint = text(26f, MUTED)
     private val back = GearView(context).apply {
@@ -112,13 +118,14 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                     addView(text(64f, light = true).apply { text = "Equalizer" })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 // Light colours, EQ on/off, the pencil (shows or hides the fader caps in Park; while driving they're
-                // always hidden), Android Auto, the crossover, mono bass, then the gear back to settings.
+                // always hidden), Android Auto, the crossover, mono bass, even volume, then the gear back to settings.
                 addView(colors, LinearLayout.LayoutParams(px(190), px(110)).apply { marginEnd = px(22) })
                 addView(power, LinearLayout.LayoutParams(px(150), px(110)))
                 addView(adjust, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
                 addView(aa, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
                 addView(crossover, LinearLayout.LayoutParams(px(190), px(110)).apply { marginStart = px(22) })
                 addView(mono, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
+                addView(even, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
                 // Back to settings: a gear, last in the row.
                 addView(back, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
             })
@@ -198,6 +205,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         val cut = eq.cutHz
         crossover.sign = cut == 0; crossover.label = "$cut Hz"; crossover.lit = Equalizer.CUTS.indexOf(cut) - 1; Lamp.lit(crossover, cut > 0)
         crossover.contentDescription = "Crossover, " + (if (cut > 0) "cutting the bass below $cut hertz" else "off") + ". Tap for the next."
+        Lamp.lit(even, eq.level); even.contentDescription = "Even volume, ${if (eq.level) "on" else "off"}"
         Lamp.lit(mono, eq.monoBass); mono.contentDescription = "Mono bass, ${if (eq.monoBass) "on" else "off"}"
         bands.cutHz = cut; bands.mono = eq.monoBass
         Lamp.lit(power, eq.enabled); power.contentDescription = "Equalizer ${if (eq.enabled) "on" else "off"}"
@@ -210,7 +218,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         adjust.contentDescription = if (driving()) "Edit bands, parked only" else "Edit bands, ${if (shown) "shown" else "hidden"}"
         // Sierra while driving: only the presets, Custom 1–3 (load, not save) and Android Auto answer a tap.
         val lock = !gm && driving()
-        listOf(colors, power, crossover, mono, back).forEach { it.isEnabled = !lock; it.alpha = if (lock) 0.4f else 1f }
+        listOf(colors, power, crossover, mono, even, back).forEach { it.isEnabled = !lock; it.alpha = if (lock) 0.4f else 1f }
         hint.text = when {
             lock -> "Driving: presets and Custom only. Park the truck for the rest."
             driving() -> "Park the truck to adjust the bands."

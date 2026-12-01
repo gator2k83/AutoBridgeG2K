@@ -3,6 +3,12 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.47-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Trip efficiency: the driver display's mi/kWh now counts the battery's drop (regen gives some back) instead of adding up power over time, which missed about 30% on the Sierra. It now matches the truck's own Current Trip.
+- Driver display (Sierra): the weather shows Now and the next 4 hours instead of 5 days, with the chance of rain. The card's background softly shows the current sky (sun, clouds, rain, snow or a starry night). A moon replaces the sun at night. The Silverado keeps the 5 days.
+- EQ: music is louder again. The automatic volume cut that stops boosts from clipping now takes half the boost, and leaves out the bass the crossover already cuts.
+- EQ (Sierra): new "Even volume" button, off by default. It slowly evens out loud and quiet songs (at most 10 dB down, 6 dB up, 1 dB a second) and never boosts silence. Works with the EQ on or off; set it while parked.
+
 ## 0.8.46-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Sierra EQ while driving: Custom 1–3 work again, to load a saved curve; saving one (press and hold) still waits until you park.
 
