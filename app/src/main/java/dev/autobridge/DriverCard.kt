@@ -158,8 +158,11 @@ class DriverCard(c: Context) : LinearLayout(c) {
         val call = Call.now
         val showing = when {
             call != null -> { showCall(call); true }
+            // While charging, music that plays wins the card; paused or no song shows the charging.
+            t.charging && media.playbackState?.state != PlaybackState.STATE_PLAYING -> { showCharging(t, now); true }
+            showSong() -> true
             t.charging -> { showCharging(t, now); true }
-            else -> showSong()
+            else -> false
         }
         if (!showing) showWeather(t.miles ?: Truck.localeMiles())
         forecast.visibility = if (showing) GONE else VISIBLE

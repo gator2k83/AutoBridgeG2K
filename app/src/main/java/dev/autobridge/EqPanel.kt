@@ -70,6 +70,21 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         visibility = GONE
         bands.colors = if (gm) 0 else s.eqColors
         if (gm) buildGm() else buildSierra()
+        bands.onPulse = ::pulse
+    }
+
+    /**
+     * Sierra: the top lights on Android Auto (on while it's connected) and on the chosen preset or Custom, in the
+     * colour of the light at the top of the 500 Hz column, brighter as it gets louder. Called each time the meter draws.
+     */
+    private fun pulse(level: Float, color: Int) {
+        val a = ((0x66 + 0x99 * level.coerceIn(0f, 1f)) * (if (eq.enabled) 1f else 0.5f)).toInt()
+        val lit = (color and 0xFFFFFF) or (a shl 24)
+        val current = s.eqPreset
+        fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.top = if (on) lit else LampDrawable.TOP_OFF }
+        presetViews.forEach { (name, v) -> top(v, name == current) }
+        slots.forEachIndexed { i, v -> top(v, current == "Custom ${i + 1}") }
+        top(aa, BridgeService.instance?.video != null)
     }
 
     /** The Silverado's equalizer: GM launcher items on top, presets as words with the blue dash, glowing bands. */
@@ -117,12 +132,12 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                     addView(text(26f, MUTED).apply { text = "SOUND"; letterSpacing = 0.25f })
                     addView(text(64f, light = true).apply { text = "Equalizer" })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                // Light colours, EQ on/off, the pencil (shows or hides the fader caps in Park; while driving they're
-                // always hidden), Android Auto, the crossover, mono bass, even volume, then the gear back to settings.
-                addView(colors, LinearLayout.LayoutParams(px(190), px(110)).apply { marginEnd = px(22) })
+                // Android Auto (nearest the driver), EQ on/off, the pencil (shows or hides the fader caps in Park; while
+                // driving they're always hidden), light colours, the crossover, mono bass, even volume, then the gear back to settings.
+                addView(aa, LinearLayout.LayoutParams(px(150), px(110)).apply { marginEnd = px(22) })
                 addView(power, LinearLayout.LayoutParams(px(150), px(110)))
                 addView(adjust, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
-                addView(aa, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
+                addView(colors, LinearLayout.LayoutParams(px(190), px(110)).apply { marginStart = px(22) })
                 addView(crossover, LinearLayout.LayoutParams(px(190), px(110)).apply { marginStart = px(22) })
                 addView(mono, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
                 addView(even, LinearLayout.LayoutParams(px(150), px(110)).apply { marginStart = px(22) })
@@ -131,14 +146,14 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
             })
             addView(text(26f, MUTED).apply { text = "PRESETS"; letterSpacing = 0.22f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(48); bottomMargin = px(18) })
             addView(LinearLayout(context).apply {
+                // The owner's saved curves first (nearest the driver), like the truck's radio favorites: tap to load, press and hold to save.
+                slots.forEach { addView(it, LinearLayout.LayoutParams(0, px(100), 1f).apply { marginEnd = px(16) }) }
                 // A dragged band is "Custom": no preset stays lit.
                 Equalizer.PRESETS.forEachIndexed { i, (name, gains) ->
                     val b = Lamp.button(context, k, name, 27f, 18f, momentary = false) { eq.gains = gains; bands.gains = gains.copyOf(); save(name) }.apply { minWidth = 0; setPadding(0, 0, 0, px(6)) }
                     presetViews[name] = b
                     addView(b, LinearLayout.LayoutParams(0, px(100), 1f).apply { if (i > 0) marginStart = px(16) })
                 }
-                // The owner's saved curves, like the truck's radio favorites: tap to load, press and hold to save.
-                slots.forEach { addView(it, LinearLayout.LayoutParams(0, px(100), 1f).apply { marginStart = px(16) }) }
             })
             addView(bands.apply { background = TruckBar.chamfer(BLACK, OUTLINE, px(40).toFloat()) },
                 LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(40) })
@@ -425,6 +440,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         private val peak = FloatArray(Equalizer.BANDS.size)
         private val peakAt = LongArray(Equalizer.BANDS.size)
         private var lastDraw = 0L
+        /** Sierra: told the 500 Hz column's level (0..1) and the colour of its top lit light, each time the meter draws. */
+        var onPulse: ((Float, Int) -> Unit)? = null
         /** The lights' colours ([COLORS]); always Classic on the Silverado. */
         var colors = 0
             set(v) { field = v; invalidate() }
@@ -469,6 +486,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
                     p.color = (color(i, pk - 1) and 0xFFFFFF) or ((if (dim) 0x66 else 0xDD) shl 24); c.drawRect(seg, p)
                 }
             }
+            val mid = Equalizer.LABELS.indexOf("500")
+            onPulse?.invoke(shown[mid], color(mid, ((shown[mid] * SEGMENTS).roundToInt() - 1).coerceAtLeast(0)))
             removeCallbacks(tick)
             // ~30 fps while lights move; 4 a second when no music plays and all are dark (just watching for music to start).
             val idle = heard == null && shown.all { it < 0.01f } && peak.all { it < 0.01f }  // peak lines still falling: keep 30 fps

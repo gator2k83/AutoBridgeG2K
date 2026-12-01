@@ -57,7 +57,11 @@ internal class Chamfer(private val fill: Int, private val stroke: Int, private v
 class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     var on = false
         set(v) { if (field != v) { field = v; invalidateSelf() } }
+    /** A small light centred along the top, like the EQ's step lights: 0 none, else its colour (the EQ page pulses it with the music). */
+    var top = 0
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(10f, BlurMaskFilter.Blur.NORMAL) }
     private val lamp = RectF()
 
@@ -76,7 +80,13 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
         }
         p.shader?.setLocalMatrix(android.graphics.Matrix().apply { setScale(lamp.width(), 1f); postTranslate(lamp.left, 0f) })
         p.style = Paint.Style.FILL; c.drawRoundRect(lamp, 2.5f * k, 2.5f * k, p)
+        if (top != 0) {
+            val x = b.exactCenterX() - 7 * k
+            if (top != TOP_OFF) { dot.color = (top and 0xFFFFFF) or ((top ushr 24) / 4 shl 24); dotR.set(x - 3 * k, b.top + 11 * k, x + 17 * k, b.top + 22 * k); c.drawRoundRect(dotR, 5 * k, 5 * k, dot) }  // soft glow
+            dot.color = top; dotR.set(x, b.top + 14 * k, x + 14 * k, b.top + 19 * k); c.drawRoundRect(dotR, 2.5f * k, 2.5f * k, dot)
+        }
     }
+    private val dotR = RectF()
     private var shaded = 0
 
     override fun setAlpha(alpha: Int) {}
@@ -86,6 +96,7 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     companion object {
         const val LAMP_OFF = 0xFF2B0A0F.toInt()
         const val LAMP_ON = 0xFFE8243C.toInt()  // a tad below full red
+        const val TOP_OFF = 0xFF2A2D31.toInt()  // an unlit top light, as on the EQ's step buttons
     }
 }
 

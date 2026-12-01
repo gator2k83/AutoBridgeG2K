@@ -3,6 +3,10 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.48-dev (November 30, 2026, Dev AutoBridge only, truck app only)
+- Driver display: while charging, music that plays takes the card; paused or no song shows the charging.
+- Sierra EQ: Android Auto moved first in the top row (nearest the driver), Colours took its old spot; Custom 1–3 moved before the presets. Android Auto (while connected) and the chosen preset or Custom get a small light on top, in the visualizer's colour, pulsing with the 500 Hz column.
+
 ## 0.8.47-dev (November 30, 2026, Dev AutoBridge only, truck app only)
 - Trip efficiency: the driver display's mi/kWh now counts the battery's drop (regen gives some back) instead of adding up power over time, which missed about 30% on the Sierra. It now matches the truck's own Current Trip.
 - Driver display (Sierra): the weather shows Now and the next 4 hours instead of 5 days, with the chance of rain. The card's background softly shows the current sky (sun, clouds, rain, snow or a starry night). A moon replaces the sun at night. The Silverado keeps the 5 days.
