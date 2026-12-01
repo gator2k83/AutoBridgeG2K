@@ -1,3 +1,5 @@
+import java.time.LocalDate
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,12 +9,16 @@ android {
     namespace = "dev.autobridge.phone"
     compileSdk = 35
 
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
         applicationId = "dev.autobridge.dev.phone"  // DEV-ONLY: own app beside the real AutoBridge Phone
         minSdk = 29
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
+        // The day it was built, shown beside the version in Settings (the release date).
+        buildConfigField("String", "RELEASE_DATE", "\"${LocalDate.now()}\"")
     }
 
     // Same env-var signing as the car app; no secret lives in the repo.

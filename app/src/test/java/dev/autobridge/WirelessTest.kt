@@ -133,6 +133,19 @@ class WifiCheckTest {
         org.junit.Assert.assertEquals(listOf(0, 2, 4, 8), listOf(0, 2, 3, 6).map(Wireless::cursorAfter))
     }
 
+    @Test fun phoneVersionComesFromItsOwnLineAndShowsWithItsDate() {
+        assertEquals("0.8.56-dev 2026-12-01", Wireless.phoneVersion("AUTOBRIDGE-WIFI\nTruck\n02:1a:2b:3c:4d:5e\npassword1\nPHONE-VERSION 0.8.56-dev 2026-12-01\n"))
+        assertEquals(null, Wireless.phoneVersion("AUTOBRIDGE-WIFI\nTruck\n02:1a:2b:3c:4d:5e\npassword1\n"))  // an older phone app
+        assertEquals("0.8.56-dev · Dec 1, 2026", Wireless.dated("0.8.56-dev", "2026-12-01"))
+        assertEquals("0.8.56-dev", Wireless.dated("0.8.56-dev", null))
+        assertEquals(true, Wireless.rightPair("0.8.56-dev", "0.8.56-dev"))
+        assertEquals(true, Wireless.rightPair("0.8.100-dev", "0.8.56-dev"))  // numbers, not letters
+        assertEquals(false, Wireless.rightPair("0.8.54-dev", "0.8.56-dev"))
+        assertEquals(false, Wireless.rightPair("0.8.9", "0.8.56-dev"))
+        // the extra line doesn't change what an older truck reads
+        assertEquals("Truck", Wireless.parseSetup("AUTOBRIDGE-WIFI\nTruck\n02:1a:2b:3c:4d:5e\npassword1\nPHONE-VERSION 0.8.56-dev 2026-12-01\n")?.ssid)
+    }
+
     @Test fun onlyTestOrANewTruckChangesSavedWifiAndACodeMeansSignedOnly() {
         assertEquals(false, Wireless.signedOnly(hasSaved = false, pairedByCode = true))  // brand-new truck: nothing to check against
         assertEquals(false, Wireless.signedOnly(hasSaved = true, pairedByCode = false))

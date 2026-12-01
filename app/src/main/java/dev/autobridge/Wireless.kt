@@ -39,6 +39,26 @@ object Wireless {
         return Wifi(ssid, pw, bssid)
     }
 
+    /** The phone app's "version date" from its setup answer ("PHONE-VERSION 0.8.56-dev 2026-12-01"); null from older ones. */
+    fun phoneVersion(reply: String) = reply.lineSequence().firstOrNull { it.startsWith("PHONE-VERSION ") }?.removePrefix("PHONE-VERSION ")?.trim()?.takeIf { it.isNotEmpty() && it.length < 60 }
+
+    /** The oldest phone app this truck app works fully with. Raise it whenever a release needs a new phone app. */
+    const val PHONE_NEEDED = "0.8.56-dev"
+
+    /** True if phone app [version] is [PHONE_NEEDED] or newer (compares the numbers: 0.8.56 > 0.8.9). */
+    fun rightPair(version: String, needed: String = PHONE_NEEDED): Boolean {
+        fun nums(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val a = nums(version); val b = nums(needed)
+        for (i in 0 until maxOf(a.size, b.size)) { val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }; if (d != 0) return d > 0 }
+        return true
+    }
+
+    /** "0.8.56-dev" and "2026-12-01" as Settings shows them: "0.8.56-dev · Dec 1, 2026". */
+    fun dated(version: String, isoDate: String?): String {
+        val d = isoDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return version
+        return "$version · ${d.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US))}"
+    }
+
     /** What Android reports instead of the real BSSID when Location is off. */
     const val HIDDEN_MAC = "02:00:00:00:00:00"
 

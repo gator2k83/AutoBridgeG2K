@@ -336,6 +336,7 @@ class BridgeService : Service() {
                 catch (_: IOException) { so.close(); null } } }
             (known ?: sweep(pool, car, Wireless.PHONE_SETUP_PORT) { ask(it) })?.use { replies[it] }
         } finally { pool.shutdownNow() }
+        reply?.let(Wireless::phoneVersion)?.let { s.phoneVersion = it }
         if (reply == null && quiet) return false
         val (found, checked) = Wireless.checkSetup(reply, saved)
             .let { if (reply == null && signedOnly) it.first to "Wi-Fi check: no answer signed with this truck's pairing code. Is AutoBridge Phone open on the hotspot, with the pairing code (Settings) typed in?" else it }
@@ -879,6 +880,8 @@ class Settings(private val context: Context) {
     val pairCode: String get() = p.getString("pairCode", null) ?: Pairing.newCode().also { p.edit().putString("pairCode", it).commit() }
     /** Set the first time a phone pairs by code: from then on the hotspot password alone is refused. */
     var pairedByCode: Boolean get() = p.getBoolean("pairedByCode", false); set(v) = p.edit().putBoolean("pairedByCode", v).apply()
+    /** The phone app's "version date", from its last setup answer ("" until a phone app new enough says). */
+    var phoneVersion: String get() = p.getString("phoneVersion", "") ?: ""; set(v) = p.edit().putString("phoneVersion", v).apply()
 
     fun forget() = p.edit().remove("ssid").remove("password").remove("bssid").apply()
 

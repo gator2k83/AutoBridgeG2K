@@ -3,6 +3,11 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.56-dev (December 1, 2026, Dev AutoBridge only, truck and phone apps)
+Needs Dev AutoBridge Phone 0.8.56-dev (What's new says so first).
+- Settings shows "Truck app" and "Phone app", each with its version and release date, and whether they're the right pair (or which phone app to install).
+- The phone app tells the truck its version in its hotspot-details answer; older trucks ignore the extra line.
+
 ## 0.8.55-dev (December 1, 2026, Dev AutoBridge only, truck app only)
 - What's new shows whenever the truck is parked after an update, over Android Auto too (it waited for the start screen, which Android Auto covers, so 0.8.54-dev's never showed).
 - It always lists the last two updates, newest first, after the phone-update notice when one is needed.

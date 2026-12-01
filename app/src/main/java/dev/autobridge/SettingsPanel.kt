@@ -40,7 +40,7 @@ class SettingsPanel(
     private val silverado = Settings.silverado(context)
 
     private val phone = fact()
-    private val version = sysValue(); private val picture = sysValue(); private val sound = sysValue()
+    private val version = sysValue(); private val phoneApp = sysValue(); private val picture = sysValue(); private val sound = sysValue()
     /** Typed once into AutoBridge Phone: proves to each side it's talking to the other, not someone else on the hotspot. */
     private val pairing = sysValue().apply {
         typeface = Typeface.MONOSPACE; text = masked(s.pairCode)
@@ -118,7 +118,7 @@ class SettingsPanel(
             addView(View(context).apply { setBackgroundColor(0xFF2A2D31.toInt()) }, LinearLayout.LayoutParams(-1, px(2)).apply { topMargin = px(18) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound, "Pairing code" to pairing)) {
+                for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneApp, "Picture" to picture, "Sound" to sound, "Pairing code" to pairing)) {
                     addView(LinearLayout(context).apply {
                         addView(text(22f, MUTED).apply { text = key }, LinearLayout.LayoutParams(px(190), -2))
                         addView(value, LinearLayout.LayoutParams(0, -2, 1f))
@@ -233,7 +233,7 @@ class SettingsPanel(
             addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Pairing code, for AutoBridge Phone · hold to show" })
             addView(pairing.size(78f).apply { typeface = Fonts.of(context, Fonts.MEDIUM); letterSpacing = 0.14f })
             addView(gap(18))
-            for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound)) {
+            for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneApp, "Picture" to picture, "Sound" to sound)) {
                 addView(LinearLayout(context).apply {
                     addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = key }, LinearLayout.LayoutParams(px(170), -2))
                     addView(value.size(34f), LinearLayout.LayoutParams(0, -2, 1f))
@@ -359,7 +359,15 @@ class SettingsPanel(
         hotspot.text = s.ssid.ifEmpty { "Not set" }
         hotspotDetail.text = if (s.bssid.isEmpty()) (if (silverado) "Enter it with Edit, then tap Check Wi-Fi" else "Open AutoBridge Phone, or Edit") else "${s.bssid} · password ${if (s.password.isEmpty()) "missing" else "saved"}"
         voiceDetail.text = if (VoiceAssistant.held(context)) "Google, through the phone" else "Truck assistant"  // the whole status didn't fit
-        version.text = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
+        version.text = Wireless.dated(BuildConfig.VERSION_NAME, BuildConfig.RELEASE_DATE)
+        // With whether the two are the right pair: the truck names the phone app it needs.
+        phoneApp.text = s.phoneVersion.split(' ').let { v ->
+            when {
+                v[0].isEmpty() -> "Older, or not seen yet: needs ${Wireless.PHONE_NEEDED}"
+                Wireless.rightPair(v[0]) -> Wireless.dated(v[0], v.getOrNull(1)) + " · right pair ✓"
+                else -> Wireless.dated(v[0], v.getOrNull(1)) + " · update to ${Wireless.PHONE_NEEDED}"
+            }
+        }
         val service = BridgeService.instance
         val video = service?.video
         phone.text = BridgeService.phoneName ?: "No phone yet"

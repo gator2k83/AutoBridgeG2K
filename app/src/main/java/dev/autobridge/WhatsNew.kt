@@ -16,8 +16,8 @@ import kotlin.math.roundToInt
  */
 object WhatsNew {
     /** The phone app this update needs, or null when the one already on the phone still works. It then comes first. */
-    private val PHONE: String? = "0.8.54-dev"
-    private const val PHONE_WHY = "Logs and screenshots now go only encrypted, so type this truck's pairing code into it too."
+    private val PHONE: String? = Wireless.PHONE_NEEDED
+    private const val PHONE_WHY = "It tells the truck its version, so Settings can show both and whether they're the right pair."
 
     /** [gm]: null for every car, true for the GM look (Silverado) only, false for the Sierra look only. */
     private class Item(val icon: Gm.Icon, val title: String, val body: String, val gm: Boolean? = null)
@@ -26,6 +26,10 @@ object WhatsNew {
 
     /** Newest first; add each release at the top. Only the first two are shown, so older ones can go. */
     private val releases = listOf(
+        Release(106, "0.8.56-dev", listOf(
+            Item(Gm.Icon.STATUS, "Both versions in Settings",
+                "Settings shows the truck app and the phone app, each with its version and release date, and whether they're the right pair."),
+        )),
         Release(105, "0.8.55-dev", listOf(
             Item(Gm.Icon.STATUS, "This screen shows up now",
                 "It used to wait for the start screen, which Android Auto covers. It now shows whenever you're parked after an update, with the last two updates."),
