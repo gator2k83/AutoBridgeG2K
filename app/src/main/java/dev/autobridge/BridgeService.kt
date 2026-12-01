@@ -387,6 +387,7 @@ class BridgeService : Service() {
                     val fd = ParcelFileDescriptor.fromSocket(socket).detachFd()  // native side owns this copy
                     socket.close()
                     main.post { startSession(fd) }
+                    if (prefs.logOwed) sendLogs("drive")  // the last drive's end-of-drive log never reached the phone
                     return
                 }
                 Thread.sleep(1000)
@@ -615,8 +616,11 @@ class BridgeService : Service() {
             try {
                 Logs.send(ip, carIp(), name, Logs.collect(this, reason, header), sealCode())
                 say("Log saved on the phone: $name")
+                s.logOwed = false  // the log kept on the truck covers the earlier drive too
             } catch (e: IOException) {
                 say("Couldn't send the log to the phone: ${e.message}")
+                // The truck turned off: the phone has left the hotspot already. Send it when the phone is back.
+                if (auto) s.logOwed = true
             }
         }
     }
@@ -826,6 +830,8 @@ class Settings(private val context: Context) {
     var aaDpi: Int get() = p.getInt("aaDpi.$shape", 0); set(v) { p.edit().putInt("aaDpi.$shape", v).commit() }
     /** Android Auto status icons to hide (settings page): [HIDE_CLOCK], [HIDE_SIGNAL], [HIDE_BATTERY]. All shown by default. */
     var aaHidden: Int get() = p.getInt("aaHidden", 0); set(v) { p.edit().putInt("aaHidden", v).commit() }
+    /** An end-of-drive log didn't reach the phone; it goes at the next connection. */
+    var logOwed: Boolean get() = p.getBoolean("logOwed", false); set(v) = p.edit().putBoolean("logOwed", v).apply()
     /** H.265 failed to start in this app version; each update tries it again. */
     var hevcFailed: Boolean
         get() = p.getLong("hevcFailedIn", -1) == version

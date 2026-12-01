@@ -89,6 +89,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             addView(settingsPanel, FrameLayout.LayoutParams(-1, -1))
         })
         root.setOnTouchListener(::onTouch)
+        if (Settings.silverado(this)) useCurvedEdge()
         askPermissionsThenStart()
     }
 
@@ -121,6 +122,24 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         resumed = true
         root.requestLayout()  // measure again now that the bars are as set
         root.post(::logScreenShape)
+    }
+
+    /**
+     * The Silverado EV declares its curved right edge (285 px, full height) a display cutout, so Android kept AutoBridge
+     * out of it and it stayed black while GM's CarPlay fills it. Android Auto gets that strip; the top bar keeps clear as
+     * before (status bar or cutout, whichever is taller), and the settings pages stay off the curve.
+     */
+    private fun useCurvedEdge() {
+        if (Build.VERSION.SDK_INT < 30) return
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        window.setDecorFitsSystemWindows(false)
+        screen.setOnApplyWindowInsetsListener { v, ins ->
+            val keep = ins.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+            v.setPadding(keep.left, keep.top, 0, keep.bottom)
+            (settingsPanel.layoutParams as FrameLayout.LayoutParams).rightMargin = keep.right
+            settingsPanel.requestLayout()
+            ins
+        }
     }
 
     /**
