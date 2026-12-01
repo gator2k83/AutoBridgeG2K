@@ -173,6 +173,7 @@ class SettingsPanel(
             addView(ScrollView(context).apply { isFillViewport = true; addView(hero) }, LinearLayout.LayoutParams(px(820), -1))
             addView(ScrollView(context).apply { isFillViewport = true; addView(right) }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(56) })
         }, LayoutParams(-1, -1))
+        Lamp.film(settingsPage)
     }
 
     // ---- the Silverado page: setup on the left, everything else as GM launcher items on the right, no battery card ----

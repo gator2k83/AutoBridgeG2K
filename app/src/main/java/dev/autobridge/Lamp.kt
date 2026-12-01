@@ -149,6 +149,18 @@ object Lamp {
         return d
     }
 
+    /**
+     * Sierra's black-film look for a whole page: every lamp under [root] dulled (half bright, no glow) and 40% of its
+     * button's width, and every outline (buttons and cards) dulled. Run once after the page is built.
+     */
+    fun film(root: View) {
+        when (val bg = root.background) {
+            is LampDrawable -> { bg.onColor = LampDrawable.LAMP_DULL; bg.lampShare = 0.4f; bg.outline = OUTLINE_DULL }
+            is Chamfer -> { bg.stroke = OUTLINE_DULL; bg.invalidateSelf() }
+        }
+        if (root is ViewGroup) for (i in 0 until root.childCount) film(root.getChildAt(i))
+    }
+
     /** Shows a switch's state on its lamp, and tells TalkBack. */
     fun lit(v: View, on: Boolean, lamp: Boolean = true) {
         if (lamp) (v.background as? LampDrawable)?.on = on  // false: a Sierra preset, shown by its top lights instead
