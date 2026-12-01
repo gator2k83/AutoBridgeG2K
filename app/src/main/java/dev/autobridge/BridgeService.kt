@@ -41,6 +41,8 @@ import kotlin.concurrent.thread
  */
 class BridgeService : Service() {
     companion object {
+        /** Android Auto's media pause key (the one NowPlaying sends for the truck's pause button). */
+        private const val PAUSE_KEY = 127
         @Volatile var instance: BridgeService? = null
         /** Latest status line for the UI; also delivered to [onStatus]. */
         @Volatile var status = "Starting…"
@@ -123,7 +125,8 @@ class BridgeService : Service() {
             Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled
             Equalizer.music.cutHz = s.eqCut; Equalizer.music.monoBass = s.eqMono; Equalizer.music.level = s.eqLevel  // set only from the Sierra page; off elsewhere
         }
-        audio = AudioOut(getSystemService(AudioManager::class.java)) { say("The car took the speakers (another audio source started)") }
+        // Another source took the speakers for good: pause the phone's song too, so it doesn't play on unheard.
+        audio = AudioOut(getSystemService(AudioManager::class.java)) { say("The car took the speakers (another audio source started); paused the phone"); key(PAUSE_KEY) }
         // At boot only connectedDevice is allowed; the screen upgrades to media + mic when it opens.
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         watchDrivingState()

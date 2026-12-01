@@ -27,6 +27,8 @@ object WhatsNew {
     /** Newest first; add each release at the top. Only the first two are shown, so older ones can go. */
     private val releases = listOf(
         Release(77, "0.8.27", listOf(
+            Item(Gm.Icon.AA, "One music at a time",
+                "When the truck's own music or radio takes over, Android Auto goes quiet and the phone's song pauses. A truck chime only quiets it for a moment."),
             Item(Gm.Icon.STATUS, "Weather, 5 hours ahead",
                 "The weather card shows the next 5 hours with the sky, on a map around you. On the Sierra, hold P in Park to open it.", gm = false),
             Item(Gm.Icon.BATTERY, "Trip from the battery",
