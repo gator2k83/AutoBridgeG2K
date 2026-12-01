@@ -55,7 +55,7 @@ class MainActivity : Activity() {
     /** The truck's 0.8 button: black, white text, a red lamp that lights while pressed, and a spring. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")  // the listener only animates; clicks still go through
     private fun button(label: String, small: Boolean = false, bold: Boolean = false, onClick: () -> Unit) = text(if (small) 13f else 15f).apply {
-        text = label; gravity = Gravity.CENTER; maxLines = 1
+        text = label; gravity = Gravity.CENTER; maxLines = 1; minHeight = dp(48)  // finger-sized, even the small ones
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         if (small) setPadding(dp(14), dp(8), dp(14), dp(11)) else setPadding(dp(16), dp(14), dp(16), dp(17))
         val d = Chamfer(BLACK, OUTLINE, dp(if (small) 8 else 10).toFloat(), dp(1).toFloat()).apply { lamp = dp(if (small) 2 else 3).toFloat() /* thin, like the truck's */ }
@@ -122,11 +122,11 @@ class MainActivity : Activity() {
 
             addView(section("RECENT"))
             // The newest 3; tap for the last hour's 10.
-            addView(panel(activityText, text(10f, MUTED).apply { text = "Tap for more"; gravity = Gravity.END }).apply {
+            addView(panel(activityText, text(12f, MUTED).apply { text = "Tap for more"; gravity = Gravity.END }).apply {
                 contentDescription = "Recent events. Tap for the last hour."
                 setOnClickListener { showRecent() }
             })
-            addView(text(12f, DIM).apply { text = "Starts by itself when the phone boots."; setPadding(0, dp(24), 0, 0) })
+            addView(text(12f, MUTED).apply { text = "Starts by itself when the phone boots."; setPadding(0, dp(24), 0, 0) })
         }
         setContentView(ScrollView(this).apply { isFillViewport = true; setBackgroundColor(BLACK); addView(content) })
 
@@ -256,6 +256,7 @@ class MainActivity : Activity() {
             setText(WifiDetails.password(context, d.ssid) ?: ""); textSize = 20f; setTextColor(WHITE); setSingleLine()
             backgroundTintList = android.content.res.ColorStateList.valueOf(OUTLINE)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            contentDescription = "Hotspot password"  // TalkBack: not just "Edit box"
         }
         val error = text(13f)  // white, like the truck's warnings, so it can't be missed
         val dialog = android.app.Dialog(this)

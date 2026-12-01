@@ -11,6 +11,11 @@ import java.io.OutputStream
  * opens a TCP connection to us. Each frame is [u16 payload length][u16 message id][protobuf].
  */
 object Wireless {
+    /** Once a phone has paired by code, only Wi-Fi answers signed with the code count: any device on the hotspot could answer first. */
+    fun signedOnly(hasSaved: Boolean, pairedByCode: Boolean) = hasSaved && pairedByCode
+    /** Only TEST ([quiet] false) or a truck with nothing saved may replace saved hotspot details. */
+    fun mayReplace(quiet: Boolean, hasSaved: Boolean) = !quiet || !hasSaved
+
     const val UUID = "4de17a00-52cb-11e6-bdf4-0800200c9a66"
 
     // The car's hotspot blocks phone -> car connections, so the AutoBridge Phone app relays:

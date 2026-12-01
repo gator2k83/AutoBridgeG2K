@@ -74,9 +74,9 @@ object Gm {
         val path: Path by lazy { PathParser.createPathFromPathData(d) }
     }
 
-    class IconView(c: Context, var icon: Icon) : View(c) {
+    class IconView(c: Context, var icon: Icon, tint: Int = WHITE) : View(c) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = WHITE
+            style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = tint
         }
         override fun onDraw(c: Canvas) {
             val s = minOf(width, height) / 24f

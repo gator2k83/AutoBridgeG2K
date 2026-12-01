@@ -75,6 +75,7 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
                 }, handler)
                 val format = MediaFormat.createVideoFormat(mime, width, height)
                 format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, width * height)  // room for a big key frame (a compressed frame is far smaller than this)
                 configure(format, surface, null, 0)
                 start()
             }
@@ -140,6 +141,8 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
                 c.queueInputBuffer(i, 0, f.data.size, f.timestampUs, if (f.config) MediaCodec.BUFFER_FLAG_CODEC_CONFIG else 0)
             } catch (e: RuntimeException) {  // also a key frame bigger than the input buffer
                 Log.w(TAG, "decoder input error", e)
+                // Give the slot back (a lost slot never returns; a few of them freeze the picture) and restart from a key frame.
+                freeInputs.addFirst(i); frames.clear(); waitForKeyFrame = true; onNeedKeyFrame()
                 return
             }
         }

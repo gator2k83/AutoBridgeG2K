@@ -189,17 +189,23 @@ object TruckDialog {
         val k = dialogScale(c)
         fun px(v: Int) = (v * k).roundToInt()
         val d = Dialog(c)
+        // The Silverado and Vistiq get GM's look (navy, rounded, the confirm button's blue dash); the Sierra keeps black and red lamps.
+        val gm = Settings.silverado(c)
         val panel = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(80), px(70), px(80), px(56))
-            background = TruckBar.chamfer(BLACK, OUTLINE, px(40).toFloat())
-            addView(text(c, k, 66f).apply { text = title })
-            addView(text(c, k, 36f, MUTED).apply { text = message }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(18) })
+            background = if (gm) android.graphics.drawable.GradientDrawable().apply { setColor(0xF0081428.toInt()); cornerRadius = px(26).toFloat(); setStroke(px(2), Gm.RULE) }
+                else TruckBar.chamfer(BLACK, OUTLINE, px(40).toFloat())
+            addView(text(c, k, 66f, if (gm) Gm.WHITE else WHITE).apply { text = title })
+            addView(text(c, k, 36f, if (gm) Gm.DIM else MUTED).apply { text = message }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(18) })
             body?.let { addView(it, LinearLayout.LayoutParams(-1, -2)) }
             addView(LinearLayout(c).apply {
-                addView(Lamp.button(c, k, "Cancel", 36f) { d.dismiss() }, LinearLayout.LayoutParams(-2, px(120)))
+                gravity = Gravity.CENTER_VERTICAL
+                addView(if (gm) Gm.item(c, k, null, "Cancel", 40f) { d.dismiss() } else Lamp.button(c, k, "Cancel", 36f) { d.dismiss() },
+                    LinearLayout.LayoutParams(-2, if (gm) -2 else px(120)))
                 addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
-                addView(Lamp.button(c, k, ok, 36f, bold = true) { if (onOk()) d.dismiss() }, LinearLayout.LayoutParams(-2, px(120)))
+                addView(if (gm) Gm.item(c, k, null, ok, 40f) { if (onOk()) d.dismiss() }.apply { lit = true } else Lamp.button(c, k, ok, 36f, bold = true) { if (onOk()) d.dismiss() },
+                    LinearLayout.LayoutParams(-2, if (gm) -2 else px(120)))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(52) })
         }
         d.setContentView(android.widget.ScrollView(c).apply { addView(panel) })  // never cut off on a short screen

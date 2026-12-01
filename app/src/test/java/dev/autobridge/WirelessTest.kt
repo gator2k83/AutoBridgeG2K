@@ -2,12 +2,26 @@ package dev.autobridge
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 
 class WirelessTest {
+    @Test fun onlySignedWifiAnswersOncePairedByCode() {
+        assertTrue(Wireless.signedOnly(hasSaved = true, pairedByCode = true))
+        assertFalse(Wireless.signedOnly(hasSaved = true, pairedByCode = false))
+        assertFalse(Wireless.signedOnly(hasSaved = false, pairedByCode = true))  // a new truck has nothing to check against
+    }
+
+    @Test fun onlyTestOrANewTruckReplacesSavedHotspot() {
+        assertFalse(Wireless.mayReplace(quiet = true, hasSaved = true))  // a background check never overwrites
+        assertTrue(Wireless.mayReplace(quiet = false, hasSaved = true))  // TEST may
+        assertTrue(Wireless.mayReplace(quiet = true, hasSaved = false))  // a brand-new truck may
+    }
+
     @Test fun encodesStartRequestLikeProtoc() {
         // protoc --encode of WifiStartRequest{ip_address:"10.0.0.1" port:5288}
         val expected = byteArrayOf(0x0a, 8) + "10.0.0.1".toByteArray() + byteArrayOf(0x10, 0xa8.toByte(), 0x29)

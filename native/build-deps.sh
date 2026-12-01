@@ -20,11 +20,22 @@ export PATH="$CMAKE_BIN:$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin:$PATH"
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
 mkdir -p "$OUT/$ABI" "$SRC"
 
+# Every download is checked against a pinned SHA-256 before it's unpacked or run: a swapped file on a mirror or a
+# release page must not end up inside a signed truck build. Change a version: put its new hash here.
+BOOST_SHA256=2575e74ffc3ef1cd0babac2c1ee8bdb5782a0ee672b1912da40e5b4b591ca01f
+OPENSSL_SHA256=23c666d0edf20f14249b3d8f0368acaee9ab585b09e1de82107c66e1f3ec9533
+PROTOC_OSX_ARM64_SHA256=bdc43e54153911f625a50baf7d4f6bc05008712964141baedd5a61122f93a016
+check() {  # file, expected sha256
+  local got; got="$(shasum -a 256 "$1" | cut -d' ' -f1)"
+  [ "$got" = "$2" ] || { echo "!! $1: SHA-256 $got, expected $2. Not using it."; rm -f "$1"; exit 1; }
+}
+
 # Boost: header-only use (asio, system), so we just unpack the headers.
 if [ ! -f "$OUT/boost/boost/asio.hpp" ]; then
   echo ">> boost $BOOST_VER headers"
   u=${BOOST_VER//./_}
   curl -fL "https://archives.boost.io/release/$BOOST_VER/source/boost_$u.tar.gz" -o "$SRC/boost.tar.gz"
+  check "$SRC/boost.tar.gz" "$BOOST_SHA256"
   mkdir -p "$OUT/boost" && tar xzf "$SRC/boost.tar.gz" -C "$OUT/boost" --strip-components=1 "boost_$u/boost"
 fi
 
@@ -32,6 +43,7 @@ fi
 if [ ! -f "$OUT/$ABI/lib/libssl.a" ]; then
   echo ">> openssl $OPENSSL_VER"
   curl -fL "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VER/openssl-$OPENSSL_VER.tar.gz" -o "$SRC/openssl.tar.gz"
+  check "$SRC/openssl.tar.gz" "$OPENSSL_SHA256"
   rm -rf "$SRC/openssl" && mkdir "$SRC/openssl" && tar xzf "$SRC/openssl.tar.gz" -C "$SRC/openssl" --strip-components=1
   (cd "$SRC/openssl" && ANDROID_NDK_ROOT="$NDK" ./Configure android-arm64 -D__ANDROID_API__=$API \
       no-shared no-tests --prefix="$OUT/$ABI" --libdir=lib \
@@ -60,6 +72,8 @@ if [ ! -x "$OUT/protoc" ]; then
     *) echo "unsupported host"; exit 1 ;;
   esac
   curl -fL "https://repo1.maven.org/maven2/com/google/protobuf/protoc/4.$PROTOBUF_VER/protoc-4.$PROTOBUF_VER-$c.exe" -o "$OUT/protoc"
+  # shortcut: only the Apple-silicon protoc is pinned (the one this project is built on); other hosts get a warning. Pin theirs when someone builds there.
+  if [ "$c" = osx-aarch_64 ]; then check "$OUT/protoc" "$PROTOC_OSX_ARM64_SHA256"; else echo "!! protoc for $c is not pinned: check it by hand"; fi
   chmod +x "$OUT/protoc"
 fi
 

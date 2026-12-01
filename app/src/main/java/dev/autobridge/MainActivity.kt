@@ -45,7 +45,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var dot: SettingsDot
     private lateinit var settingsPanel: SettingsPanel
     /** A one-off message (settings, missing Wi-Fi details): a line in the start screen's log. */
-    private fun show(text: String) = panel.note(text)
+    private fun show(text: String) {
+        panel.note(text)
+        // The start screen's log is hidden under the settings page: say it there too, or buttons seem dead.
+        if (::settingsPanel.isInitialized) settingsPanel.notify(text)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,10 +74,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(panel, FrameLayout.LayoutParams(-1, -1))
-            dot = SettingsDot(context, TruckDialog.scale(context), onOpen = { settingsPanel.open() }, onHold = { settingsPanel.openEq() })
+            dot = SettingsDot(context, if (Settings.silverado(context)) TruckDialog.dialogScale(context) else TruckDialog.scale(context), onOpen = { settingsPanel.open() }, onHold = { settingsPanel.openEq() })
             addView(dot)
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-                if (settled()) Settings(context).apply { viewW = r - l; viewH = b - t }  // used for the next session
+                if (settled()) Settings(context).apply { viewW = r - l; viewH = b - t; edgeLaidOut = true }  // used for the next session
                 fitSurface()
             }
         }

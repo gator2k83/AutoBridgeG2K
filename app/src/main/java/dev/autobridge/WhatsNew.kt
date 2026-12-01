@@ -38,8 +38,10 @@ object WhatsNew {
         val bridge = BridgeService.instance ?: return
         if (bridge.moving || bridge.video != null) return
         val p = c.getSharedPreferences("whatsNew", Context.MODE_PRIVATE)
-        val version = c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode
+        val info = c.packageManager.getPackageInfo(c.packageName, 0)
+        val version = info.longVersionCode
         if (p.getLong("seen", 0) >= version) return
+        if (info.firstInstallTime == info.lastUpdateTime) return p.edit().putLong("seen", version).apply()  // a new install: nothing "changed"
         val make = Settings.make()
         val truck = when {
             Settings.cadillac(make) -> Truck.VISTIQ
@@ -70,7 +72,7 @@ object WhatsNew {
             addView(text(28f, dim).apply { text = "WHAT'S NEW · $NAME"; letterSpacing = 0.2f })
             addView(text(70f, white).apply { text = "Here's what changed" }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6) })
             for (item in list) addView(LinearLayout(c).apply {
-                addView(Gm.IconView(c, item.icon), LinearLayout.LayoutParams(px(120), px(120)).apply { marginEnd = px(40) })
+                addView(Gm.IconView(c, item.icon, white), LinearLayout.LayoutParams(px(120), px(120)).apply { marginEnd = px(40) })
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(text(46f, white).apply { text = item.title })

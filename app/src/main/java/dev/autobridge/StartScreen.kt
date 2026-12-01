@@ -254,7 +254,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         private fun chevy(c: Canvas, now: Long, f: Boolean, on: Float, pulse: Float) {
             words(c, "ANDROID AUTO", 330f, 44f, 26f, Gm.DIM, light, 0.24f)
             rounded(c, 330f, 56f, 1969f, 560f, 22f, S_RULE, S_FILL)
-            words(c, BridgeService.phoneName?.let { "Connecting to $it" } ?: "Waiting for your phone", 380f, 136f, 56f, WHITE, light)
+            words(c, BridgeService.phoneName?.let { "Connecting to $it" } ?: "Waiting for your phone", 380f, 136f, 56f, Gm.WHITE, light)
 
             stroke(4f, DRAW)  // phone
             c.drawRoundRect(626f, 243f, 734f, 417f, 14f, 14f, p); c.drawLine(668f, 256f, 692f, 256f, p)
@@ -279,7 +279,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             }
             // the line under the box follows the card, so the two never show different steps mid-roll
             val shown = roll.roundToInt().coerceIn(0, 4)
-            if (f) chevyHelp(c) else words(c, if (ready) "Android Auto is ready" else DOING[shown] + "…", 1314f, 510f, 48f, WHITE, light, center = true)
+            if (f) chevyHelp(c) else words(c, if (ready) "Android Auto is ready" else DOING[shown] + "…", 1314f, 510f, 48f, Gm.WHITE, light, center = true)
             logRows(c, now, 330f, 2299f, 640f, 790f, 50f, 32f, 470f, 498f, 520f, 1760f, 3, 6f)
         }
 
@@ -288,7 +288,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
             val done = ready || i < state.step
             val dash = when { done -> Gm.BLUE; bad -> mix(0xFF4A0710.toInt(), S_FAIL, pulse); i == state.step -> mix(BLUE_DIM, Gm.BLUE, pulse); else -> BLUE_DIM }
             p.style = Paint.Style.FILL; p.color = dash; c.drawRoundRect(1284f, y + 108f, 1344f, y + 113f, 2.5f, 2.5f, p)
-            if (i < 4) { words(c, STEPS[i], 1314f, y + 78f, 48f, if (bad) 0xFFFF8A8A.toInt() else WHITE, regular, center = true); return }
+            if (i < 4) { words(c, STEPS[i], 1314f, y + 78f, 48f, if (bad) 0xFFFF8A8A.toInt() else Gm.WHITE, regular, center = true); return }
             val label = "Android Auto"  // the last card: Android Auto's badge, grey until the picture comes, then blue
             text.textSize = 48f; text.typeface = regular
             val w = 72f + 20f + text.measureText(label); val x = 1314f - w / 2; val cy = y + 60f

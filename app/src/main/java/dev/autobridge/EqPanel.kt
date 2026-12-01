@@ -120,7 +120,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         val lit = IntArray(LIGHTS) { j -> if (j == 0 || litSeg > j * per) dull(colorAt(j * per + per - 1)) else LampDrawable.TOP_OFF }
         val off = IntArray(LIGHTS) { LampDrawable.TOP_OFF }
         val current = s.eqPreset
-        fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.top = if (on) lit else off }
+        // The chosen one also keeps its outline bright: under the black film the top lights alone were hard to see at a glance.
+        fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.apply { top = if (on) lit else off; (if (on) OUTLINE else OUTLINE_DULL).let { if (outline != it) outline = it } } }
         presetViews.forEach { (name, v) -> top(v, name == current) }
         fullRow = IntArray(LIGHTS) { j -> dull(colorAt(j * per + per - 1)) }
         slots.forEachIndexed { i, v -> if (holding != i + 1) top(v, current == "Custom ${i + 1}") }

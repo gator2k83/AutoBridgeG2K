@@ -132,7 +132,8 @@ class BridgeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.getBooleanExtra(EXTRA_BOOT, false) == true) openScreenOnConnect = true else fullForeground()
+        // Boot, or Android restarting this sticky service after a crash (null intent): no screen to ask from yet, so open it at the next connection.
+        if (intent == null || intent.getBooleanExtra(EXTRA_BOOT, false)) openScreenOnConnect = true else fullForeground()
         return START_STICKY
     }
 
@@ -231,13 +232,12 @@ class BridgeService : Service() {
                             if (wifi == null) say("Phone connected over Bluetooth; waiting for the hotspot details from AutoBridge Phone…")
                             for (i in 1..30) { if (wifi != null) break; Thread.sleep(2000); wifi = prefs.wifi() }
                             if (wifi == null) return@thread say("No hotspot details yet: open AutoBridge Phone on the truck's hotspot and set the password, or tap EDIT in settings")
-                            val ip = carIp() ?: return@thread say("Car Wi-Fi hotspot is off (no address found)")
                             phoneName = it.remoteDevice.name
                             say("Phone ${it.remoteDevice.name ?: "?"} connected over Bluetooth")
                             try {
                                 val first = wifi
                                 Wireless.handshake(it.inputStream, it.outputStream, "127.0.0.1", { prefs.wifi() ?: first }, Wireless.PHONE_AA_PORT,
-                                    onPhoneOnWifi = { thread(name = "ab-find") { connectToPhone(ip) } }, log = ::say,
+                                    onPhoneOnWifi = { carIp()?.let { ip -> thread(name = "ab-find") { connectToPhone(ip) } } ?: say("Car Wi-Fi hotspot is off (no address found)") }, log = ::say,
                                     onLink = { send -> busyAt = System.currentTimeMillis(); invite = send }, busy = { handle != 0L })
                             } catch (_: IOException) {
                                 Log.i(TAG, "Bluetooth link to the phone closed")
@@ -315,7 +315,7 @@ class BridgeService : Service() {
         val saved = s.wifi()
         // Once a phone has paired by code, only an answer signed with the code may be trusted: any device on the
         // hotspot could answer first with its own details. A brand-new truck has nothing to check against yet.
-        val signedOnly = saved != null && s.pairedByCode
+        val signedOnly = Wireless.signedOnly(saved != null, s.pairedByCode)
         val code = s.pairCode
         val replies = java.util.concurrent.ConcurrentHashMap<Socket, String>()
         val ask = { so: Socket ->
@@ -342,7 +342,7 @@ class BridgeService : Service() {
             .let { if (reply == null && signedOnly) it.first to "Wi-Fi check: no answer signed with this truck's pairing code. Is AutoBridge Phone open on the hotspot, with the pairing code (Settings) typed in?" else it }
         // Only TEST or a brand-new truck may change saved details: on its own, a check could be answered by any
         // device on the hotspot pretending to be the phone.
-        val fix = found?.takeIf { !quiet || saved == null }
+        val fix = found?.takeIf { Wireless.mayReplace(quiet, saved != null) }
         val message = if (found != null && fix == null && saved != null)
             "Wi-Fi check: the hotspot ${Wireless.differences(found, saved).joinToString(" and ")} on your phone differs from the truck's; tap TEST in settings to use the phone's"
         else checked
@@ -592,6 +592,8 @@ class BridgeService : Service() {
 
     /** Saves a log file on the phone, over the hotspot. [auto]: after a failure, at most every 2 min. */
     fun sendLogs(reason: String, auto: Boolean = false) {
+        // Owed first: the 2-min limit below, a missing phone or the truck shutting down mid-build must not lose the drive's log.
+        if (auto) Settings(this).logOwed = true
         val now = System.currentTimeMillis()
         if (auto && now - lastAutoLog < 120_000) return
         if (auto) lastAutoLog = now
@@ -605,7 +607,9 @@ class BridgeService : Service() {
                 "Screen: ${s.viewW}x${s.viewH}, video: ${video?.let { "${it.codecW}x${it.codecH}" } ?: "not connected"}, H.265 ${if (s.hevcFailed) "failed in this version" else "allowed"}",
                 "GPS: ${if (gpsAllowed()) "allowed" else "not allowed"}, voice button: ${VoiceAssistant.status(this)}",
                 "Truck: $latestTruck",
-                "Route: ${ClusterNav.route}, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}",
+                // The destination only in a sealed log: until the code is typed on the phone, anyone with the hotspot password could read it.
+                if (sealCode() != null) "Route: ${ClusterNav.route}, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}"
+                else "Route: hidden until the pairing code is typed into AutoBridge Phone, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}",
                 "Status: " + synchronized(this) { recent.joinToString(" | ") },
                 "Car permissions: ${TruckProbe.permissions(this)}",
                 "Android Auto size: ${if (s.aaDpi > 0) "${s.aaDpi}" else "Auto ${Display.dpi(this)}"}, hidden icons ${s.aaHidden} (1 clock, 2 signal, 4 battery)",
@@ -619,8 +623,6 @@ class BridgeService : Service() {
                 s.logOwed = false  // the log kept on the truck covers the earlier drive too
             } catch (e: IOException) {
                 say("Couldn't send the log to the phone: ${e.message}")
-                // The truck turned off: the phone has left the hotspot already. Send it when the phone is back.
-                if (auto) s.logOwed = true
             }
         }
     }
@@ -830,8 +832,10 @@ class Settings(private val context: Context) {
     var aaDpi: Int get() = p.getInt("aaDpi.$shape", 0); set(v) { p.edit().putInt("aaDpi.$shape", v).commit() }
     /** Android Auto status icons to hide (settings page): [HIDE_CLOCK], [HIDE_SIGNAL], [HIDE_BATTERY]. All shown by default. */
     var aaHidden: Int get() = p.getInt("aaHidden", 0); set(v) { p.edit().putInt("aaHidden", v).commit() }
+    /** The screen has laid out with the curved edge in use (0.8.25+), so the saved width includes it. */
+    var edgeLaidOut: Boolean get() = p.getBoolean("edgeLaidOut", false); set(v) { if (v != edgeLaidOut) p.edit().putBoolean("edgeLaidOut", v).apply() }
     /** An end-of-drive log didn't reach the phone; it goes at the next connection. */
-    var logOwed: Boolean get() = p.getBoolean("logOwed", false); set(v) = p.edit().putBoolean("logOwed", v).apply()
+    var logOwed: Boolean get() = p.getBoolean("logOwed", false); set(v) { p.edit().putBoolean("logOwed", v).commit() }  // commit: the truck may power off next
     /** H.265 failed to start in this app version; each update tries it again. */
     var hevcFailed: Boolean
         get() = p.getLong("hevcFailedIn", -1) == version

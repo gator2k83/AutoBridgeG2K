@@ -102,7 +102,9 @@ object Display {
     fun config(context: Context): VideoPlan {
         val s = Settings(context)
         val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-        val w = s.viewW.takeIf { it > 0 } ?: bounds.width()
+        // Silverado, first session after 0.8.25 let AutoBridge use the curved edge: the saved width is the old, narrower one
+        // until the screen lays out again; the full window width is right (the strip is on the side, the top bar stays).
+        val w = s.viewW.takeIf { it > 0 && (s.edgeLaidOut || !Settings.silverado(context)) } ?: bounds.width()
         val h = s.viewH.takeIf { it > 0 } ?: bounds.height()
         val hevc = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
             .mapNotNull { runCatching { it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).videoCapabilities }.getOrNull() }

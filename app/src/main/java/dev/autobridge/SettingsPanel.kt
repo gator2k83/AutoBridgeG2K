@@ -43,6 +43,11 @@ class SettingsPanel(
     private val pairing = sysValue().apply {
         typeface = Typeface.MONOSPACE; text = masked(s.pairCode)
         contentDescription = "Pairing code, hidden. Press and hold in Park to show it"
+        // TalkBack sends a long press, not a held touch: show it for 8 s.
+        setOnLongClickListener {
+            if (BridgeService.instance?.moving == false) { text = s.pairCode; postDelayed({ text = masked(s.pairCode) }, 8000) } else toast("Park the truck to see the pairing code")
+            true
+        }
         // The code proves the truck and phone to each other: hidden in photos and screenshots, shown only while held in Park.
         setOnTouchListener { v, e ->
             when (e.actionMasked) {
@@ -69,12 +74,29 @@ class SettingsPanel(
     private val gmLayout = Gm.text(context, k, 30f, Gm.DIM)
     private val eqPanel: EqPanel = EqPanel(context, k, silverado) { eqPanel.close(); this@SettingsPanel.close() }
 
+    /** One line over the page for what a button just did (the start screen's log is hidden under this page). */
+    private val notice = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, 36f * k); setTextColor(if (silverado) Gm.WHITE else WHITE); typeface = Fonts.of(context)
+        setPadding(px(40), px(18), px(40), px(20)); visibility = GONE
+        background = android.graphics.drawable.GradientDrawable().apply { setColor(0xF0101418.toInt()); cornerRadius = px(14).toFloat(); setStroke(px(2), if (silverado) Gm.RULE else OUTLINE) }
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE  // TalkBack reads it
+    }
+    private val hideNotice = Runnable { notice.visibility = GONE }
+
+    /** Shows [text] for a few seconds while the page or the EQ is open. */
+    fun notify(text: String) = post {
+        if (visibility != VISIBLE) return@post
+        notice.text = text; notice.visibility = VISIBLE; notice.bringToFront()
+        removeCallbacks(hideNotice); postDelayed(hideNotice, 4500)
+    }
+
     init {
         setBackgroundColor(BLACK)
         isClickable = true  // nothing underneath gets the touches
         visibility = GONE
         if (silverado) buildGm() else buildSierra()
         addView(eqPanel, LayoutParams(-1, -1))  // on top of the settings page when open
+        addView(notice, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(28) })
         eqPanel.onClosed = {  // the Equalizer light follows the EQ switch
             if (!silverado) onEq(false)
             if (locked()) close() else { settingsPage.visibility = VISIBLE; refresh() }  // driving: no settings page under the EQ
@@ -110,7 +132,7 @@ class SettingsPanel(
                 addView(small("Edit") { editWifi() }, LinearLayout.LayoutParams(-2, px(96)).apply { marginStart = px(16) })
                 addView(small("Forget") { confirmForget() }, LinearLayout.LayoutParams(-2, px(96)).apply { marginStart = px(16) })
                 // Not a hotspot action: set apart, and named for what it does (stops AutoBridge until it's opened again).
-                addView(small("Force close") { onExit() }.apply { contentDescription = "Force close AutoBridge and Android Auto until you open it again" },
+                addView(small("Force close") { confirmExit() }.apply { contentDescription = "Force close AutoBridge and Android Auto until you open it again" },
                     LinearLayout.LayoutParams(-2, px(96)).apply { marginStart = px(40) })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
             addView(View(context).apply { setBackgroundColor(0xFF2A2D31.toInt()) }, LinearLayout.LayoutParams(-1, px(2)).apply { topMargin = px(18) })
@@ -118,9 +140,12 @@ class SettingsPanel(
                 orientation = LinearLayout.VERTICAL
                 for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound, "Pairing code" to pairing)) {
                     addView(LinearLayout(context).apply {
-                        addView(text(22f, MUTED).apply { text = key }, LinearLayout.LayoutParams(px(190), -2))
+                        addView(text(22f, MUTED).apply { text = if (value === pairing) "Pairing code (hold to show)" else key; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(px(190), -1))
                         addView(value, LinearLayout.LayoutParams(0, -2, 1f))
-                        if (value === pairing) addView(small("New code") { confirmNewCode() }, LinearLayout.LayoutParams(-2, px(72)))
+                        if (value === pairing) {
+                            value.minHeight = px(96); value.gravity = Gravity.CENTER_VERTICAL  // a finger-tall strip to hold
+                            addView(small("New code") { confirmNewCode() }, LinearLayout.LayoutParams(-2, px(96)))
+                        }
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
@@ -178,7 +203,7 @@ class SettingsPanel(
 
     private fun buildGm() {
         background = Gm.Glass()
-        fun TextView.size(u: Float, color: Int = WHITE) = apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, u * k); setTextColor(color) }
+        fun TextView.size(u: Float, color: Int = Gm.WHITE) = apply { setTextSize(TypedValue.COMPLEX_UNIT_PX, u * k); setTextColor(color) }
         fun gap(u: Int) = View(context).also { it.layoutParams = LinearLayout.LayoutParams(1, px(u)) }
         fun row(vararg items: View) = LinearLayout(context).apply { items.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) } }
         fun group(title: String, note: TextView?, body: View) = LinearLayout(context).apply {
@@ -217,7 +242,7 @@ class SettingsPanel(
             addView(gap(22))
             addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Truck hotspot" })
             addView(hotspot.size(48f))
-            addView(hotspotDetail.size(32f, Gm.DIM).apply { typeface = Fonts.of(context) })
+            addView(hotspotDetail.size(40f, Gm.DIM).apply { typeface = Fonts.of(context) })
             addView(row(
                 Gm.item(context, k, Gm.Icon.WIFI_CHECK, "Check Wi-Fi", 36f, 72) {
                     val service = BridgeService.instance ?: return@item toast("AutoBridge isn't running")
@@ -230,12 +255,12 @@ class SettingsPanel(
             addView(gap(18))
             addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Pairing code, for AutoBridge Phone · hold to show" })
             addView(pairing.size(78f).apply { typeface = Fonts.of(context, Fonts.MEDIUM); letterSpacing = 0.14f })
-            addView(Gm.item(context, k, Gm.Icon.PENCIL, "New code", 30f, 56) { confirmNewCode() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
+            addView(Gm.item(context, k, Gm.Icon.PENCIL, "New code", 36f, 72) { confirmNewCode() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
             addView(gap(18))
             for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound)) {
                 addView(LinearLayout(context).apply {
-                    addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = key }, LinearLayout.LayoutParams(px(170), -2))
-                    addView(value.size(34f), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(Gm.text(context, k, 40f, Gm.DIM).apply { text = key }, LinearLayout.LayoutParams(px(190), -2))
+                    addView(value.size(40f), LinearLayout.LayoutParams(0, -2, 1f))
                 })
             }
             addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
@@ -250,13 +275,13 @@ class SettingsPanel(
                     VoiceAssistant.picker(context)?.let { runCatching { context.startActivity(it) } } ?: toast("This truck has no assistant setting")
                 },
                 Gm.item(context, k, Gm.Icon.LOG, "Send Log", 40f, 92) { BridgeService.instance?.sendLogs("settings") ?: toast("AutoBridge isn't running yet") },
-                Gm.item(context, k, Gm.Icon.POWER, "Force Close", 40f, 92) { onExit() }.apply {
+                Gm.item(context, k, Gm.Icon.POWER, "Force Close", 40f, 92) { confirmExit() }.apply {
                     contentDescription = "Force close AutoBridge and Android Auto until you open it again"
                 },
             )))
             addView(gap(30))
             // No truck bar here: GM's own bar sits at the bottom of the Silverado's screen.
-            addView(group("Screen", Gm.text(context, k, 32f, Gm.DIM).apply { text = "Changes restart Android Auto when you go back to it" }, row(
+            addView(group("Screen", Gm.text(context, k, 38f, Gm.DIM).apply { text = "Changes restart Android Auto when you go back to it" }, row(
                 toggleItem(Gm.Icon.STATUS, "Status Bar", "Time, phone and alerts at the top. Off gives Android Auto the space", { s.statusBarShown }) { s.statusBarShown = it },
                 toggleItem(Gm.Icon.HD, "HD Picture", "1440p (H.265), drops to 1080p by itself", { s.hevcEnabled }) { s.hevcEnabled = it },
                 iconItem(Settings.HIDE_CLOCK, Gm.Icon.CLOCK, "Clock"),
@@ -296,8 +321,8 @@ class SettingsPanel(
     /** The page closed (the start screen underneath starts drawing again). */
     var onClosed = {}
 
-    /** Sierra: settings are for parked only, so driving gets just the EQ's presets; unknown counts as driving. */
-    private fun locked() = !silverado && BridgeService.instance?.moving != false
+    /** Settings are for parked only, so driving gets just the EQ's presets (Sierra and Silverado); unknown counts as driving. */
+    private fun locked() = BridgeService.instance?.moving != false
 
     fun open() {
         if (!shapeChanged) shapeAtOpen = shape()  // a change left by driving off still applies on the next close
@@ -381,6 +406,11 @@ class SettingsPanel(
         val name = s.ssid.ifEmpty { return toast("No hotspot details to forget") }
         forgetDialog = TruckDialog.show(context, "Forget $name?", "Android Auto stops connecting until the phone sends the details again, or you type them in Edit.",
             ok = "Forget", width = 1100) { s.forget(); refresh(); toast("Forgot $name"); true }
+    }
+
+    /** Stops AutoBridge and Android Auto until it's opened again: asks first, a stray tap mustn't end navigation. */
+    private fun confirmExit() {
+        forgetDialog = TruckDialog.show(context, "Close AutoBridge?", "Android Auto stops until you open AutoBridge again.", ok = "Close", width = 1100) { onExit(); true }
     }
 
     /** A lost or sold phone that knew the code is locked out; your own phone needs the new code typed once. Park only. */
