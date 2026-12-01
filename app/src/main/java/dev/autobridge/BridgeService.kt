@@ -866,6 +866,8 @@ class Settings(private val context: Context) {
 
     /** This truck's pairing code, made once and kept (settings page; typed into AutoBridge Phone). */
     val pairCode: String get() = p.getString("pairCode", null) ?: Pairing.newCode().also { p.edit().putString("pairCode", it).commit() }
+    /** Replaces the code. Truck-paired-by-code stays on, so a phone with only the hotspot password still can't pair. */
+    fun newPairCode() { p.edit().putString("pairCode", Pairing.newCode()).commit() }
     /** Set the first time a phone pairs by code: from then on the hotspot password alone is refused. */
     var pairedByCode: Boolean get() = p.getBoolean("pairedByCode", false); set(v) = p.edit().putBoolean("pairedByCode", v).apply()
 

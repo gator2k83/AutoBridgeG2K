@@ -89,10 +89,10 @@ class RelayService : Service() {
         else startForeground(1, n)
         // Must be IPv4 127.0.0.1: the address the car hands Android Auto. getLoopbackAddress() is ::1 on Android.
         listen("Android Auto", "Android Auto on this phone is ready", InetSocketAddress(InetAddress.getByName("127.0.0.1"), AA_PORT)) { offer(aa = it) }
-        listen("car", "", InetSocketAddress(CAR_PORT)) { s -> thread { pair(s) } }
+        listen("car", "", InetSocketAddress(CAR_PORT)) { s -> limited(s) { pair(s) } }
         // Logs and the log-request line only from the truck we're relaying for; each upload on its own thread.
         listen("car log", "The truck is sending a file", InetSocketAddress(LOG_PORT)) { s -> if (fromCar(s)) thread { saveLog(s) } }
-        listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> thread { sendSetup(s) } }
+        listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> limited(s) { sendSetup(s) } }
         listen("car log line", "The truck is ready to send logs", InetSocketAddress(LOG_REQUEST_PORT)) { s -> if (fromCar(s)) { carLine?.let { runCatching { it.close() } }; carLine = s } }
         say("Ready. Waiting for the truck.")
     }
@@ -101,6 +101,14 @@ class RelayService : Service() {
         running = false
         synchronized(servers) { servers.toList() }.forEach { runCatching { it.close() } }
         super.onDestroy()
+    }
+
+    /** Handshakes in progress (each waits up to a few seconds). A real truck needs one or two; a flood from the hotspot gets closed. */
+    private val handshakes = java.util.concurrent.Semaphore(8)
+
+    private fun limited(s: Socket, work: () -> Unit) {
+        if (!handshakes.tryAcquire()) { runCatching { s.close() }; return }
+        thread { try { work() } finally { handshakes.release() } }
     }
 
     /** [arrived] is what the status screen says when this side connects, in plain words. */

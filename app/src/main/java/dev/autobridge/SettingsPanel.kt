@@ -46,7 +46,7 @@ class SettingsPanel(
         // The code proves the truck and phone to each other: hidden in photos and screenshots, shown only while held in Park.
         setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> if (BridgeService.instance?.moving == false) text = s.pairCode else toast("Park the truck to see the pairing code")
+                android.view.MotionEvent.ACTION_DOWN -> when (BridgeService.instance?.moving) { false -> text = s.pairCode; null -> toast("Open AutoBridge once, then try again"); else -> toast("Park the truck to see the pairing code") }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { text = masked(s.pairCode); v.performClick() }
             }
             true
@@ -120,6 +120,7 @@ class SettingsPanel(
                     addView(LinearLayout(context).apply {
                         addView(text(22f, MUTED).apply { text = key }, LinearLayout.LayoutParams(px(190), -2))
                         addView(value, LinearLayout.LayoutParams(0, -2, 1f))
+                        if (value === pairing) addView(small("New code") { confirmNewCode() }, LinearLayout.LayoutParams(-2, px(72)))
                     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
@@ -229,6 +230,7 @@ class SettingsPanel(
             addView(gap(18))
             addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "Pairing code, for AutoBridge Phone · hold to show" })
             addView(pairing.size(78f).apply { typeface = Fonts.of(context, Fonts.MEDIUM); letterSpacing = 0.14f })
+            addView(Gm.item(context, k, Gm.Icon.PENCIL, "New code", 30f, 56) { confirmNewCode() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
             addView(gap(18))
             for ((key, value) in listOf("Version" to version, "Picture" to picture, "Sound" to sound)) {
                 addView(LinearLayout(context).apply {
@@ -379,6 +381,20 @@ class SettingsPanel(
         val name = s.ssid.ifEmpty { return toast("No hotspot details to forget") }
         forgetDialog = TruckDialog.show(context, "Forget $name?", "Android Auto stops connecting until the phone sends the details again, or you type them in Edit.",
             ok = "Forget", width = 1100) { s.forget(); refresh(); toast("Forgot $name"); true }
+    }
+
+    /** A lost or sold phone that knew the code is locked out; your own phone needs the new code typed once. Park only. */
+    private fun confirmNewCode() {
+        when (BridgeService.instance?.moving) {
+            null -> return toast("Open AutoBridge once, then try again")
+            true -> return toast("Park the truck to make a new pairing code")
+            false -> {}
+        }
+        forgetDialog = TruckDialog.show(context, "Make a new pairing code?",
+            "Any phone that knows the old code stops connecting. Then type the new code into AutoBridge Phone, under Pairing code.",
+            ok = "New code", width = 1200) {
+            s.newPairCode(); pairing.text = masked(s.pairCode); toast("New pairing code made. Hold it to see it"); true
+        }
     }
 
     // ---- building blocks, in the truck's boxy style ----
