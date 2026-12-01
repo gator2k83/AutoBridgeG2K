@@ -25,6 +25,11 @@ object Trip {
         else -> s.copy(parkedAt = 0L)
     }
 
+    /** The battery went from [before] to [after] Wh: a drop is energy used, a rise (regen) gives some back; nothing while
+     *  charging. Power x time missed about 30% on the Sierra: it only sends whole kW, and only when the number changes. */
+    fun battery(s: State, before: Float?, after: Float?, charging: Boolean): State =
+        if (before == null || after == null || charging) s else s.copy(wh = s.wh + before - after)
+
     /** Miles (or km) per kWh; null for the first half mile, while the number still jumps around. */
     fun perKwh(wh: Float, meters: Float, miles: Boolean): Float? =
         if (meters < 800f || wh <= 0f) null else meters / (if (miles) 1609.344f else 1000f) / (wh / 1000f)

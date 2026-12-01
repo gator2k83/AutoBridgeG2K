@@ -68,8 +68,7 @@ object Gm {
         PENCIL("M4 20h4L19 9l-4-4L4 16zM13 7l4 4"),
         TRASH("M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13"),
         GEAR("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M5.5 12a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1 -2.1M16.6 7.4l2.1 -2.1"),
-        EDGE("M2.5 5h13v14h-13zM15.5 5h2a3.5 3.5 0 0 1 3.5 3.5v7a3.5 3.5 0 0 1 -3.5 3.5h-2M10 12h8.5M16 9.5l2.5 2.5l-2.5 2.5"),
-        PHONE_LOG("M3 3h7l3 3v14H3zM10 3v3h3M5.5 10h5M5.5 13h5M5.5 16h3M16 7h5v12h-5zM13.5 13h1.5");
+        PHONE_UPDATE("M7 2.5h10v19H7zM10.5 18.5h3M12 6v7M9.5 10.5l2.5 2.5l2.5 -2.5");
 
         val path: Path by lazy { PathParser.createPathFromPathData(d) }
     }

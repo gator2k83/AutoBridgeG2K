@@ -28,6 +28,8 @@ object LogSaver {
      */
     @Throws(IOException::class)
     fun receive(context: Context, input: InputStream, code: String?): String {
+        // Unencrypted logs could come from anyone holding the truck's old address: none until the code is typed.
+        if (code == null) throw IOException("type the truck's pairing code first; logs are taken only encrypted")
         val (name, size) = header(input, code)
         // Grows as bytes really arrive: a peer that only claims 20 MB can't make us reserve it.
         val out = java.io.ByteArrayOutputStream(minOf(size, 64 * 1024))

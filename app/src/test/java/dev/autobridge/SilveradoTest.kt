@@ -11,6 +11,7 @@ class SilveradoTest {
         assertTrue(Settings.silverado("CHEVROLET", wide = true))
         assertFalse(Settings.silverado("GMC", wide = true))
         assertFalse(Settings.silverado("GMC Truck", wide = false))
+        assertFalse(Settings.silverado("Ford", wide = true))  // another wide car isn't a Silverado
     }
 
     @Test fun aCadillacGetsTheGmLookOnAnyScreen() {

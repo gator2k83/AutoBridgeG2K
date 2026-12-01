@@ -17,8 +17,8 @@ android {
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
-        // Shown in the truck's Settings next to each app's version. The build day, or -PreleaseDate=YYYY-MM-DD.
-        buildConfigField("String", "RELEASE_DATE", "\"${(findProperty("releaseDate") as String?) ?: LocalDate.now()}\"")
+        // The day it was built, shown beside the version in Settings (the release date).
+        buildConfigField("String", "RELEASE_DATE", "\"${LocalDate.now()}\"")
     }
 
     // Same env-var signing as the car app; no secret lives in the repo.

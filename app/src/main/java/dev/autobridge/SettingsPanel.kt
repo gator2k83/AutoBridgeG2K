@@ -38,7 +38,7 @@ class SettingsPanel(
     private val silverado = Settings.silverado(context)
 
     private val phone = fact()
-    private val version = sysValue(); private val phoneVersion = sysValue(); private val picture = sysValue(); private val sound = sysValue()
+    private val version = sysValue(); private val phoneApp = sysValue(); private val picture = sysValue(); private val sound = sysValue()
     /** Typed once into AutoBridge Phone: proves to each side it's talking to the other, not someone else on the hotspot. */
     private val pairing = sysValue().apply {
         typeface = Typeface.MONOSPACE; text = masked(s.pairCode)
@@ -74,29 +74,12 @@ class SettingsPanel(
     private val gmLayout = Gm.text(context, k, 30f, Gm.DIM)
     private val eqPanel: EqPanel = EqPanel(context, k, silverado) { eqPanel.close(); this@SettingsPanel.close() }
 
-    /** One line over the page for what a button just did (the start screen's log is hidden under this page). */
-    private val notice = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, 36f * k); setTextColor(if (silverado) Gm.WHITE else WHITE); typeface = Fonts.of(context)
-        setPadding(px(40), px(18), px(40), px(20)); visibility = GONE
-        background = android.graphics.drawable.GradientDrawable().apply { setColor(0xF0101418.toInt()); cornerRadius = px(14).toFloat(); setStroke(px(2), if (silverado) Gm.RULE else OUTLINE) }
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE  // TalkBack reads it
-    }
-    private val hideNotice = Runnable { notice.visibility = GONE }
-
-    /** Shows [text] for a few seconds while the page or the EQ is open. */
-    fun notify(text: String) = post {
-        if (visibility != VISIBLE) return@post
-        notice.text = text; notice.visibility = VISIBLE; notice.bringToFront()
-        removeCallbacks(hideNotice); postDelayed(hideNotice, 4500)
-    }
-
     init {
         setBackgroundColor(BLACK)
         isClickable = true  // nothing underneath gets the touches
         visibility = GONE
         if (silverado) buildGm() else buildSierra()
         addView(eqPanel, LayoutParams(-1, -1))  // on top of the settings page when open
-        addView(notice, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(28) })
         eqPanel.onClosed = {  // the Equalizer light follows the EQ switch
             if (!silverado) onEq(false)
             if (locked()) close() else { settingsPage.visibility = VISIBLE; refresh() }  // driving: no settings page under the EQ
@@ -138,7 +121,7 @@ class SettingsPanel(
             addView(View(context).apply { setBackgroundColor(0xFF2A2D31.toInt()) }, LinearLayout.LayoutParams(-1, px(2)).apply { topMargin = px(18) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneVersion, "Picture" to picture, "Sound" to sound, "Pairing code" to pairing)) {
+                for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneApp, "Picture" to picture, "Sound" to sound, "Pairing code" to pairing)) {
                     addView(LinearLayout(context).apply {
                         addView(text(22f, MUTED).apply { text = if (value === pairing) "Pairing code (hold to show)" else key; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(px(190), -1))
                         addView(value, LinearLayout.LayoutParams(0, -2, 1f))
@@ -165,8 +148,9 @@ class SettingsPanel(
                     s.driverMap = it
                     DriverMap.setTurnArrows(context, !it)
                     // GM picks which app owns the driver display when the screen starts up.
-                    toast(if (it) "Driver map on. Once, while parked: hold End Call about 30 s to restart the truck's screen."
-                          else "Driver map off. GM's turn arrows come back after the truck's screen restarts.")
+                    // Something to do, not just news: a box that stays until it's read.
+                    if (it) TruckDialog.show(context, "Driver map on", "Once, while parked: hold End Call about 30 s to restart the truck's screen.", ok = "Got it") { true }
+                    else toast("Driver map off. GM's turn arrows come back after the truck's screen restarts.")
                 }))
             // Android Auto's density, kept separately for each truck bar / status bar combination.
             addView(row(text(40f).apply { text = "Android Auto size" }, sizeDetail,
@@ -197,6 +181,7 @@ class SettingsPanel(
             addView(ScrollView(context).apply { isFillViewport = true; addView(hero) }, LinearLayout.LayoutParams(px(820), -1))
             addView(ScrollView(context).apply { isFillViewport = true; addView(right) }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(56) })
         }, LayoutParams(-1, -1))
+        Lamp.film(settingsPage)
     }
 
     // ---- the Silverado page: setup on the left, everything else as GM launcher items on the right, no battery card ----
@@ -228,7 +213,7 @@ class SettingsPanel(
             orientation = LinearLayout.VERTICAL
             addView(Gm.text(context, k, 34f, Gm.DIM).apply { text = "AUTOBRIDGE"; letterSpacing = 0.2f })
             addView(Gm.text(context, k, 76f, weight = Fonts.MEDIUM).apply {
-                text = if (Settings.cadillac(Settings.make())) "VISTIQ"
+                text = if (Settings.cadillac(s.make)) "VISTIQ"
                     else SpannableStringBuilder("SILVERADO EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.LIGHT)), 10, 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
                 letterSpacing = 0.06f; maxLines = 1
             })
@@ -257,7 +242,7 @@ class SettingsPanel(
             addView(pairing.size(78f).apply { typeface = Fonts.of(context, Fonts.MEDIUM); letterSpacing = 0.14f })
             addView(Gm.item(context, k, Gm.Icon.PENCIL, "New code", 36f, 72) { confirmNewCode() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
             addView(gap(18))
-            for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneVersion, "Picture" to picture, "Sound" to sound)) {
+            for ((key, value) in listOf("Truck app" to version, "Phone app" to phoneApp, "Picture" to picture, "Sound" to sound)) {
                 addView(LinearLayout(context).apply {
                     addView(Gm.text(context, k, 40f, Gm.DIM).apply { text = key; maxLines = 1 }, LinearLayout.LayoutParams(px(250), -2))
                     addView(value.size(40f), LinearLayout.LayoutParams(0, -2, 1f))
@@ -321,8 +306,8 @@ class SettingsPanel(
     /** The page closed (the start screen underneath starts drawing again). */
     var onClosed = {}
 
-    /** Settings are for parked only, so driving gets just the EQ's presets (Sierra and Silverado); unknown counts as driving. */
-    private fun locked() = BridgeService.instance?.moving != false
+    /** Every car: settings are for parked only, so driving gets just the EQ's presets; unknown counts as driving. */
+    private fun locked() = BridgeService.instance?.moving != false  // the look (silverado) never decides this
 
     fun open() {
         if (!shapeChanged) shapeAtOpen = shape()  // a change left by driving off still applies on the next close
@@ -365,8 +350,13 @@ class SettingsPanel(
 
     /** Also called when Android Auto starts or stops and after the hotspot details change, while the page is open. */
     fun refresh() {
-        // The Sierra page's name; the Silverado page (buildGm) has its own.
-        truckName.text = SpannableStringBuilder("SIERRA EV").apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        // The Sierra picture and name, the Silverado's name (no Silverado picture yet), or any other car's own model name.
+        val sierra = Settings.sierra(context)
+        val name = when { silverado -> "SILVERADO EV"; sierra -> "SIERRA EV"; else -> s.model.uppercase().ifBlank { s.make.uppercase() } }
+        val first = name.substringBefore(' ')
+        truckName.text = SpannableStringBuilder(name).apply { setSpan(android.text.style.TypefaceSpan(Fonts.of(context, Fonts.BOLD)), 0, first.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        truckName.setTextSize(TypedValue.COMPLEX_UNIT_PX, (if (name.length > 9) 56f else 76f) * k)  // a longer name on one line
+        truckPicture.visibility = if (sierra) VISIBLE else GONE
         if (visibility != VISIBLE) return
         tiles.forEach { it() }
         iconLamps.forEach { it() }
@@ -378,15 +368,15 @@ class SettingsPanel(
         hotspot.text = s.ssid.ifEmpty { "Not set" }
         hotspotDetail.text = if (s.bssid.isEmpty()) (if (silverado) "Enter it with Edit, then tap Check Wi-Fi" else "Open AutoBridge Phone, or Edit") else "${s.bssid} · password ${if (s.password.isEmpty()) "missing" else "saved"}"
         voiceDetail.text = if (VoiceAssistant.held(context)) "Google, through the phone" else "Truck assistant"  // the whole status didn't fit
-        val truckApp = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
-        version.text = released(truckApp, BuildConfig.RELEASE_DATE)
-        // The phone app tells the truck its version over the log line (0.8.26 and newer); an older one never does.
-        phoneVersion.text = s.phoneApp.split("|").let { when {
-            it[0].isEmpty() -> "Update the phone app"
-            it[0] != truckApp -> "${it[0]} · update to $truckApp"  // both apps are released together with one number: a different one isn't the right pair
-            else -> released(it[0], it.getOrNull(1))
-        } }
-        phoneVersion.contentDescription = if (s.phoneApp.isEmpty()) "Phone app version not known: AutoBridge Phone 0.8.26 or newer reports it" else null
+        version.text = Wireless.dated(BuildConfig.VERSION_NAME, BuildConfig.RELEASE_DATE)
+        // With whether the two are the right pair: the truck names the phone app it needs.
+        phoneApp.text = s.phoneVersion.split(' ').let { v ->
+            when {
+                v[0].isEmpty() -> "Older, or not seen yet: needs ${Wireless.PHONE_NEEDED}"
+                Wireless.rightPair(v[0]) -> Wireless.dated(v[0], v.getOrNull(1)) + " · right pair ✓"
+                else -> Wireless.dated(v[0], v.getOrNull(1)) + " · update to ${Wireless.PHONE_NEEDED}"
+            }
+        }
         val service = BridgeService.instance
         val video = service?.video
         phone.text = BridgeService.phoneName ?: "No phone yet"
@@ -475,11 +465,6 @@ class SettingsPanel(
     private fun small(label: String, onClick: () -> Unit) = Lamp.button(context, k, label, size = 24f, cut = 14f, onClick = onClick).apply {
         minWidth = px(120); setPadding(px(22), 0, px(22), px(6))
     }
-
-    /** "0.8.26 · Dec 1, 2026" from a version and an ISO date (the date left off if it doesn't parse). */
-    private fun released(name: String, iso: String?) = iso?.let { d ->
-        runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US)) }.getOrNull()
-    }?.let { "$name · $it" } ?: name
 
     /** All but the last 4 characters as dots, dashes kept: enough to match it with the phone, not enough to use. */
     private fun masked(code: String) = code.mapIndexed { i, ch -> if (ch == '-' || i >= code.length - 4) ch else '•' }.joinToString("")

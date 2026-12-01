@@ -10,71 +10,70 @@ import android.widget.LinearLayout
 import kotlin.math.roundToInt
 
 /**
- * What changed, once after each update, in the truck's own look (mock: promo/v0.8/whats-new.html). Shown whenever the
- * truck is parked after an update, over Android Auto too (the phone reconnects within a second of an update, so the
- * start screen alone was almost never seen); hidden while driving, back at the next stop. Shows the last two updates
- * the driver hasn't seen. Add a [Release] on top with every version.
+ * What changed, once after each update, in the truck's own look (mock: promo/v0.8/whats-new.html). Only in Park
+ * (over Android Auto too); a truck with nothing new in this version sees nothing. Add a [Release] at the top of [releases]
+ * with every release, or nothing shows. It always lists the last two updates, newest first.
  */
 object WhatsNew {
-    private enum class Truck { SIERRA, SILVERADO, VISTIQ }
-    private class Item(val icon: Gm.Icon, val title: String, val body: String, val trucks: Set<Truck>)
+    /** The phone app this update needs, or null when the one already on the phone still works. It then comes first. */
+    private val PHONE: String? = Wireless.PHONE_NEEDED
+    private const val PHONE_WHY = "It tells the truck its version, so Settings can show both and whether they're the right pair."
+
+    /** [gm]: null for every car, true for the GM look (Silverado) only, false for the Sierra look only. */
+    private class Item(val icon: Gm.Icon, val title: String, val body: String, val gm: Boolean? = null)
+
     private class Release(val code: Long, val name: String, val items: List<Item>)
 
-    private val ALL = Truck.values().toSet()
-    private val GM = setOf(Truck.SILVERADO, Truck.VISTIQ)
-
-    /** Newest first. */
+    /** Newest first; add each release at the top. Only the first two are shown, so older ones can go. */
     private val releases = listOf(
+        Release(77, "0.8.27", listOf(
+            Item(Gm.Icon.STATUS, "Weather, 5 hours ahead",
+                "The weather card shows the next 5 hours with the sky, on a map around you. On the Sierra, hold P in Park to open it.", gm = false),
+            Item(Gm.Icon.BATTERY, "Trip from the battery",
+                "Trip efficiency now comes from the battery the truck really used, like GM's Current Trip."),
+            Item(Gm.Icon.WIFI_CHECK, "Hotspot details stay put",
+                "Until the pairing code is typed on the phone, Test no longer changes saved hotspot details. Edit them by hand."),
+            Item(Gm.Icon.STATUS, "Clearer lamps",
+                "A lamp that's off shows no bar at all, and music wins over charging on the driver card.", gm = false),
+        )),
         Release(76, "0.8.26", listOf(
             Item(Gm.Icon.STATUS, "Versions in Settings",
-                "Settings now shows the truck app and the phone app versions, with their release dates.", ALL),
+                "Settings shows the truck app and the phone app with their release dates, and whether they're the right pair."),
             Item(Gm.Icon.PENCIL, "New pairing code",
-                "If a phone that knew your code is lost or sold, tap New code under the code in Park. Then type the new code into AutoBridge Phone.", ALL),
+                "If a phone that knew your code is lost or sold, tap New code under the code in Park. Then type the new code into AutoBridge Phone."),
             Item(Gm.Icon.EQ, "Only the EQ while driving",
-                "While the truck is moving, the floating button opens just the equalizer presets. Settings opens in Park.", GM),
+                "While the truck is moving, the floating button opens just the equalizer presets. Settings opens in Park.", gm = true),
             Item(Gm.Icon.POWER, "Force Close asks first",
-                "One stray tap no longer closes Android Auto mid-drive.", setOf(Truck.SIERRA)),
-        )),
-        Release(75, "0.8.25", listOf(
-            Item(Gm.Icon.EDGE, "Android Auto uses the whole screen",
-                "The curved strip on the right used to stay black. Android Auto now reaches all the way to the edge.", setOf(Truck.SILVERADO)),
-            Item(Gm.Icon.PHONE_LOG, "Your drive log reaches the phone",
-                "When you turn the truck off, the log of that drive now waits and goes to your phone the next time it connects.", ALL),
+                "One stray tap no longer closes Android Auto mid-drive.", gm = false),
         )),
     )
+    private val phoneItem = PHONE?.let { Item(Gm.Icon.PHONE_UPDATE, "Update the phone app", "Install AutoBridge Phone $it on your phone (same link as before). $PHONE_WHY") }
 
     private var shown: Dialog? = null
 
-    /** Shows it if there's news for this truck nobody has tapped Got it on yet, and the truck is parked. */
+    /** Shows it if this version has news for this truck, nobody has tapped Got it yet, and the truck is parked. Over
+     *  Android Auto too: it's on screen nearly all the time, so waiting for the start screen meant never showing. */
     fun maybeShow(c: Context) {
         if (shown != null) return
         val bridge = BridgeService.instance ?: return
         if (bridge.moving) return
         val p = c.getSharedPreferences("whatsNew", Context.MODE_PRIVATE)
-        val info = c.packageManager.getPackageInfo(c.packageName, 0)
-        val version = info.longVersionCode
-        val seenUpTo = p.getLong("seen", 0)
-        if (seenUpTo >= version) return
+        val version = c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode
+        if (p.getLong("seen", 0) >= version) return
+        val gm = Settings.silverado(c)
+        fun mine(list: List<Item>) = list.filter { it.gm == null || it.gm == gm }
+        val sections = if (version == releases.first().code) releases.take(2).map { it.name to mine(it.items) }.filter { it.second.isNotEmpty() } else emptyList()
         val seen = { p.edit().putLong("seen", version).apply() }
-        if (info.firstInstallTime == info.lastUpdateTime) return seen()  // a new install: nothing "changed"
-        val make = Settings.make()
-        val truck = when {
-            Settings.cadillac(make) -> Truck.VISTIQ
-            Settings.silverado(c) -> Truck.SILVERADO
-            else -> Truck.SIERRA
-        }
-        val news = releases.filter { it.code in (seenUpTo + 1)..version }
-            .map { r -> r.name to r.items.filter { truck in it.trucks } }.filter { it.second.isNotEmpty() }.take(2)
-        if (news.isEmpty()) return seen()
-        android.util.Log.i(TAG, "What's New shown: ${news.joinToString { it.first }}")
-        shown = build(c, truck != Truck.SIERRA, news) { seen(); hide() }
+        if (sections.isEmpty()) return seen()
+        android.util.Log.i("AutoBridge", "What's new ${releases.first().name} shown (${sections.joinToString { it.first }})")
+        shown = build(c, gm, listOfNotNull(phoneItem), sections) { seen(); hide() }
     }
 
-    /** Driving: put it away, it comes back at the next stop. */
+    /** Driving or Android Auto's picture: put it away, it comes back at the next stop. */
     fun hide() { shown?.dismiss(); shown = null }
 
-    private fun build(c: Context, gm: Boolean, news: List<Pair<String, List<Item>>>, onOk: () -> Unit): Dialog {
-        val k = TruckDialog.dialogScale(c)
+    private fun build(c: Context, gm: Boolean, first: List<Item>, sections: List<Pair<String, List<Item>>>, onOk: () -> Unit): Dialog {
+        val k = TruckDialog.scale(c)
         fun px(v: Int) = (v * k).roundToInt()
         val white = if (gm) Gm.WHITE else WHITE
         val dim = if (gm) Gm.DIM else MUTED
@@ -85,28 +84,30 @@ object WhatsNew {
             setPadding(px(80), px(60), px(80), px(50))
             background = if (gm) GradientDrawable().apply { setColor(0xF0081428.toInt()); cornerRadius = px(26).toFloat(); setStroke(px(2), Gm.RULE) }
                 else TruckBar.chamfer(BLACK, OUTLINE, px(40).toFloat())
-            addView(text(28f, dim).apply { text = "WHAT'S NEW · ${news.first().first}"; letterSpacing = 0.2f })
-            // Got it beside the title: with two updates the list scrolls, and the way out must never be below the fold.
-            addView(LinearLayout(c).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(text(70f, white).apply { text = "Here's what changed" }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(if (gm) Gm.item(c, k, null, "Got it", 40f) { onOk() }.apply { lit = true }
-                    else Lamp.button(c, k, "Got it", 40f, bold = true) { onOk() }, LinearLayout.LayoutParams(-2, if (gm) -2 else px(120)))
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
-            for ((i, release) in news.withIndex()) {
-            // A second, older update the driver also missed: its own small heading.
-            if (i > 0) addView(text(28f, dim).apply { text = "EARLIER · ${release.first}"; letterSpacing = 0.2f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(64) })
-            for (item in release.second) addView(LinearLayout(c).apply {
-                addView(Gm.IconView(c, item.icon, white), LinearLayout.LayoutParams(px(120), px(120)).apply { marginEnd = px(40) })
+            addView(text(28f, dim).apply { text = "WHAT'S NEW · ${sections.first().first}"; letterSpacing = 0.2f })
+            addView(text(70f, white).apply { text = "Here's what changed" }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6) })
+            fun row(item: Item) = addView(LinearLayout(c).apply {
+                addView(Gm.IconView(c, item.icon), LinearLayout.LayoutParams(px(120), px(120)).apply { marginEnd = px(40) })
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(text(46f, white).apply { text = item.title })
                     addView(text(34f, dim).apply { text = item.body }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(56) })
+            first.forEach(::row)
+            for ((i, sec) in sections.withIndex()) {
+                addView(text(30f, dim).apply { text = "${sec.first} · ${if (i == 0) "THIS UPDATE" else "THE ONE BEFORE"}"; letterSpacing = 0.15f },
+                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(64) })
+                sec.second.forEach(::row)
             }
-            addView(text(28f, dim).apply { text = "Shown once after each update" }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(60) })
+            addView(LinearLayout(c).apply {
+                gravity = Gravity.BOTTOM
+                addView(text(28f, dim).apply { text = "Shown once after each update" }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(if (gm) Gm.item(c, k, null, "Got it", 40f) { onOk() }.apply { lit = true }
+                    else Lamp.button(c, k, "Got it", 40f, bold = true) { onOk() }, LinearLayout.LayoutParams(-2, if (gm) -2 else px(120)))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(60) })
         }
+        if (!gm) Lamp.film(panel)  // Dev's Sierra look: dulled 40% lamp, dulled outline
         d.setContentView(android.widget.ScrollView(c).apply { addView(panel) })
         d.setCancelable(false)  // only Got it marks it read
         d.window?.apply {

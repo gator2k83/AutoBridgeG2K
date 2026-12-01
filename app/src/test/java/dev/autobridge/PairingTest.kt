@@ -62,10 +62,11 @@ class PairingTest {
         }
     }
 
-    @Test fun codesAreTwelveEasyLettersAndTypingIsForgiving() {
+    @Test fun codesAreSixteenEasyLettersAndTypingIsForgiving() {
         val c = Pairing.newCode()
-        assertTrue(c, Regex("[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}").matches(c))
-        assertEquals(code, Pairing.normalize("k7qm 3xrp9twd"))
+        assertTrue(c, Regex("([A-HJKMNP-Z2-9]{4}-){3}[A-HJKMNP-Z2-9]{4}").matches(c))
+        assertEquals("K7QM-3XRP-9TWD-H4NB", Pairing.normalize("k7qm 3xrp9twd h4nb"))
+        assertEquals(code, Pairing.normalize("k7qm 3xrp9twd"))  // a truck's older 12-letter code still works
         assertNull(Pairing.normalize("K7QM-3XRP-9TW"))   // one short
         assertNull(Pairing.normalize("K7QM-3XRP-9TW0"))  // 0 is never used: it looks like O
     }

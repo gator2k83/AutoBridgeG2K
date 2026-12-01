@@ -286,7 +286,7 @@ class MainActivity : Activity() {
     private fun editCode() {
         val field = android.widget.EditText(this).apply {
             setText(WifiDetails.pairCode(context) ?: ""); textSize = 22f; setTextColor(WHITE); setSingleLine(); typeface = Typeface.MONOSPACE
-            backgroundTintList = android.content.res.ColorStateList.valueOf(OUTLINE); hint = "XXXX-XXXX-XXXX"; setHintTextColor(DIM)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(OUTLINE); hint = "XXXX-XXXX-XXXX-XXXX"; setHintTextColor(DIM)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
         val error = text(13f)
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
                 addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
                 addView(button("Save", bold = true) {
                     val code = Pairing.normalize(field.text.toString())
-                    if (code == null) error.text = "⚠ The code is 12 letters and numbers, as the truck shows it."
+                    if (code == null) error.text = "⚠ The code is 16 letters and numbers (12 on an older truck), as the truck shows it."
                     else { WifiDetails.setPairCode(this@MainActivity, code); dialog.dismiss(); render() }
                 })
             },

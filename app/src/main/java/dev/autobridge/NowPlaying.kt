@@ -30,6 +30,11 @@ object NowPlaying {
     /** The phone app playing (Android Auto's media_source, e.g. "Spotify"), for the driver display's card. */
     @Volatile var source: String? = null
         private set
+    /** What the session last published, for the driver card in this same app (no system round trip, same cover object). */
+    @Volatile var latest: MediaMetadata? = null
+        private set
+    @Volatile var latestState: PlaybackState? = null
+        private set
 
     @Synchronized fun session(context: Context): MediaSession = session ?: MediaSession(context.applicationContext, "AutoBridge").also { s ->
         s.setCallback(object : MediaSession.Callback() {
@@ -50,7 +55,7 @@ object NowPlaying {
         meta = MediaMetadata.Builder()  // nothing from the last drive (artist, cover) on the dashboard
         source = null
         meta.putString(MediaMetadata.METADATA_KEY_TITLE, "Android Auto").putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, "Android Auto")
-        s.setMetadata(meta.build())
+        s.setMetadata(meta.build().also { latest = it })
         state = PlaybackState.STATE_BUFFERING
         publishState()
         s.isActive = true
@@ -79,7 +84,7 @@ object NowPlaying {
                 meta.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, small).putBitmap(MediaMetadata.METADATA_KEY_ART, small)
             }
         }
-        s.setMetadata(meta.build())
+        s.setMetadata(meta.build().also { latest = it })
     }
 
     /** [phoneState]: 1 stopped, 2 playing, 3 paused (Android Auto's MediaPlaybackStatus). */
@@ -101,7 +106,7 @@ object NowPlaying {
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP)
             .setState(state, positionSec * 1000L, if (state == PlaybackState.STATE_PLAYING) 1f else 0f, SystemClock.elapsedRealtime())
-            .build())
+            .build().also { latestState = it })
     }
 
     internal fun scaled(b: Bitmap, max: Int): Bitmap {

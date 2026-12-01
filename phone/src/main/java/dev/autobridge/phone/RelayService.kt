@@ -16,6 +16,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
@@ -95,10 +96,10 @@ class RelayService : Service() {
         else startForeground(1, n)
         // Must be IPv4 127.0.0.1: the address the car hands Android Auto. getLoopbackAddress() is ::1 on Android.
         listen("Android Auto", "Android Auto on this phone is ready", InetSocketAddress(InetAddress.getByName("127.0.0.1"), AA_PORT)) { offer(aa = it) }
-        listen("car", "", InetSocketAddress(CAR_PORT)) { s -> limited(s, carSlots) { pair(s) } }
+        listen("car", "", InetSocketAddress(CAR_PORT)) { s -> limited(pairing, s, job = ::pair) }
         // Logs and the log-request line only from the truck we're relaying for; each upload on its own thread.
-        listen("car log", "The truck is sending a file", InetSocketAddress(LOG_PORT)) { s -> if (fromCar(s)) thread { saveLog(s) } }
-        listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> limited(s, setupSlots) { sendSetup(s) } }
+        listen("car log", "The truck is sending a file", InetSocketAddress(LOG_PORT)) { s -> if (fromCar(s)) limited(uploads, s, handshake = false, job = ::saveLog) else s.close() }
+        listen("new truck", "", InetSocketAddress(SETUP_PORT)) { s -> limited(setups, s, job = ::sendSetup) }
         listen("car log line", "The truck is ready to send logs", InetSocketAddress(LOG_REQUEST_PORT)) { s -> if (fromCar(s)) { carLine?.let { runCatching { it.close() } }; carLine = s; tellVersion(s) } }
         say("Ready. Waiting for the truck.")
     }
@@ -106,23 +107,14 @@ class RelayService : Service() {
     override fun onDestroy() {
         running = false
         synchronized(servers) { servers.toList() }.forEach { runCatching { it.close() } }
+        runCatching { sound.release() }
         super.onDestroy()
     }
 
-    /** Handshakes in progress (each waits up to a few seconds). A real truck needs one or two; a flood from the hotspot gets closed. */
-    private val carSlots = java.util.concurrent.Semaphore(8)
-    private val setupSlots = java.util.concurrent.Semaphore(8)
     private val deadlines = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "relay-deadline").apply { isDaemon = true } }
 
-    /** One port's slots; each handshake is closed after [HANDSHAKE_MS] in all (a per-read timeout alone lets a slow sender hold it). */
-    private fun limited(s: Socket, slots: java.util.concurrent.Semaphore, work: () -> Unit) {
-        if (!slots.tryAcquire()) { runCatching { s.close() }; return }
-        val deadline = deadlines.schedule({ runCatching { s.close() } }, HANDSHAKE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
-        thread { try { work() } finally { deadline.cancel(false); slots.release() } }
-    }
-
     /**
-     * 'V', this app's version and release date, a newline: shown in the truck's Settings. Older trucks only act on 'L'
+     * 'V', this app's version and release date, a newline: for trucks on 0.8.26 (later ones read it from the setup answer). Older trucks only act on 'L'
      * and 'S' on this line and skip everything else, so the text must never hold those two letters.
      */
     private fun tellVersion(s: Socket) {
@@ -151,6 +143,18 @@ class RelayService : Service() {
                 if (running) { say("Relay error ($who): ${e.message}"); Thread.sleep(2000) }
             }
         }
+    }
+
+    // A few at a time per port: these listen on any Wi-Fi the phone joins, so a flood from another device can't start
+    // unlimited threads or have each upload buffer up to 20 MB. The truck itself never needs more.
+    private val pairing = Semaphore(4)
+    private val uploads = Semaphore(2)
+    private val setups = Semaphore(4)
+    /** [handshake]: closed after [HANDSHAKE_MS] in all, since a per-read timeout alone lets a slow sender hold a slot (not for uploads). */
+    private fun limited(slots: Semaphore, s: Socket, handshake: Boolean = true, job: (Socket) -> Unit) {
+        if (!slots.tryAcquire()) { runCatching { s.close() }; return }
+        val deadline = if (handshake) deadlines.schedule({ runCatching { s.close() } }, HANDSHAKE_MS, java.util.concurrent.TimeUnit.MILLISECONDS) else null
+        thread { try { job(s) } finally { deadline?.cancel(false); slots.release() } }
     }
 
     /** Holds whichever side arrives first; a newer socket replaces an older waiting one (car sockets are paired first). */
@@ -229,11 +233,16 @@ class RelayService : Service() {
         val located = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val now = runCatching { WifiDetails.current(getSystemService(android.net.wifi.WifiManager::class.java)) }.getOrNull()
         val d = WifiDetails.pick(now, WifiDetails.remembered(this))
-        val (message, note) = WifiDetails.setupReply(located || d != null, d, d?.let { WifiDetails.password(this, it.ssid) })
+        val (reply, note) = WifiDetails.setupReply(located || d != null, d, d?.let { WifiDetails.password(this, it.ssid) })
+        // Our version and release date for the truck's Settings; trucks read only the lines they know.
+        val message = reply + "PHONE-VERSION ${BuildConfig.VERSION_NAME} ${BuildConfig.RELEASE_DATE}\n"
         val signed = if (code != null && nonce != null) Pairing.signSetup(code, nonce, message) else message
         runCatching { it.getOutputStream().write(signed.toByteArray()) }  // the truck shows the error line to the owner
         say(note)
     }
+
+    /** One player for every saved file: each new one held a native sound pool that was never freed. */
+    private val sound by lazy { android.media.MediaActionSound() }
 
     private fun saveLog(s: Socket) = s.use {
         try {
@@ -249,11 +258,7 @@ class RelayService : Service() {
 
     /** Says "done" without a message: a camera shutter for a screenshot, a short chime for a log, and a double buzz. */
     private fun saved(screenshot: Boolean) {
-        runCatching {
-            android.media.MediaActionSound().apply {
-                play(if (screenshot) android.media.MediaActionSound.SHUTTER_CLICK else android.media.MediaActionSound.FOCUS_COMPLETE)
-            }
-        }
+        runCatching { sound.play(if (screenshot) android.media.MediaActionSound.SHUTTER_CLICK else android.media.MediaActionSound.FOCUS_COMPLETE) }
         runCatching {
             getSystemService(android.os.Vibrator::class.java)?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_DOUBLE_CLICK))
         }

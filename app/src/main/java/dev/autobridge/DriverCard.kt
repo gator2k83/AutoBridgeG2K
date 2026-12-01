@@ -8,7 +8,6 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
-import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.text.TextUtils
@@ -81,23 +80,25 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private val titleRow = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; addView(appIcon); addView(song, LayoutParams(0, -2, 1f)) }
     private val words = LinearLayout(c).apply { orientation = VERTICAL; addView(titleRow); addView(artist); addView(progress) }
     private val mediaRow = LinearLayout(c).apply { gravity = Gravity.TOP; addView(art); addView(words, LayoutParams(0, -2, 1f)) }
-    // While nothing has played yet: the next 5 days' weather in the same place.
-    private val dayNames = List(5) { label(Fonts.MEDIUM, MUTED).apply { gravity = Gravity.CENTER } }
-    private val dayIcons = List(5) { label(Fonts.REGULAR, WHITE).apply { gravity = Gravity.CENTER } }
-    private val dayTemps = List(5) { label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.CENTER } }
+    private val silverado = Settings.silverado(c.applicationContext)  // the main screen's shape, not the driver display's
+    // While nothing is playing (no call, not charging): the next 5 hours' weather in the same place, over a faint sky.
+    private val hourNames = List(5) { label(Fonts.MEDIUM, if (it == 0 && !silverado) WHITE else MUTED).apply { gravity = Gravity.CENTER } }
+    private val hourIcons = List(5) { label(Fonts.REGULAR, WHITE).apply { gravity = Gravity.CENTER } }
+    private val hourTemps = List(5) { label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.CENTER } }
+    private val hourRain = List(5) { label(Fonts.MEDIUM, BLUE).apply { gravity = Gravity.CENTER } }
     private val forecast = LinearLayout(c).apply {
         for (i in 0 until 5) addView(LinearLayout(c).apply {
             orientation = VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(dayNames[i]); addView(dayIcons[i]); addView(dayTemps[i])
+            addView(hourNames[i]); addView(hourIcons[i]); addView(hourTemps[i]); addView(hourRain[i])
         }, LayoutParams(0, -2, 1f))
         visibility = GONE
     }
+    private val sky = Sky()
     private val gap = View(c)  // keeps the song clear below GM's N, drawn over this column's top
     private val trip = label(Fonts.MEDIUM, WHITE)
     private val efficiency = label(Fonts.MEDIUM, WHITE)  // this trip's mi/kWh, on its own line above the trip
     private val arrive = label(Fonts.MEDIUM, WHITE).apply { gravity = Gravity.END }
     private val topRow = LinearLayout(c)
-    private val media = MediaController(c, NowPlaying.session(c).sessionToken)
     private val tick = object : Runnable {
         override fun run() { refresh(); postDelayed(this, 1000) }
     }
@@ -125,10 +126,10 @@ class DriverCard(c: Context) : LinearLayout(c) {
         // Half the usual margin on the right: the progress bar ends level with GM's block below. The top line keeps its place.
         setPadding(pad, pad / 2, pad / 2, pad / 2)
         topRow.layoutParams = LayoutParams(-1, -2).apply { marginEnd = pad / 2 }
-        setBackgroundColor(BLACK)  // flat black, top to bottom
+        background = sky  // black, with a faint sky behind the weather
         fun px(v: TextView, f: Float) = v.setTextSize(TypedValue.COMPLEX_UNIT_PX, height * f)
         px(battery, 0.09f); px(clock, 0.10f)  // the battery a touch smaller, tucked into the corner
-        dayNames.forEach { px(it, 0.07f) }; dayIcons.forEach { px(it, 0.12f) }; dayTemps.forEach { px(it, 0.07f) }
+        hourNames.forEach { px(it, 0.07f) }; hourIcons.forEach { px(it, 0.11f) }; hourTemps.forEach { px(it, if (silverado) 0.07f else 0.08f) }; hourRain.forEach { px(it, 0.06f) }
         px(song, 0.12f); px(artist, 0.095f); px(trip, 0.085f); px(arrive, 0.085f); px(efficiency, 0.085f)
         val iconH = (height * 0.072f).toInt()
         batteryIcon.setBounds(0, 0, (iconH * 1.9f).toInt(), iconH)  // GM's proportions
@@ -145,37 +146,33 @@ class DriverCard(c: Context) : LinearLayout(c) {
     override fun onAttachedToWindow() { super.onAttachedToWindow(); tick.run() }
     override fun onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow() }
 
-    // Once a second: only what changed is set, so the card isn't laid out again and the cover isn't redecoded every tick.
-    private fun TextView.put(s: CharSequence) { if (!android.text.TextUtils.equals(text, s)) text = s }
-    private var artShown: android.graphics.Bitmap? = null
-    private fun showArt(b: android.graphics.Bitmap?) {
-        if (b !== artShown) { artShown = b; art.setImageBitmap(b) }
-        art.visibility = if (b == null) GONE else VISIBLE
-    }
-
     private fun refresh() {
         val now = LocalTime.now()
         val h24 = android.text.format.DateFormat.is24HourFormat(context)
         val t = BridgeService.latestTruck
-        clock.put(now.format(DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm a", Locale.US)))
-        battery.put(t.batteryPercent?.let { "$it%" } ?: "")
+        clock.text = now.format(DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm a", Locale.US))
+        battery.text = t.batteryPercent?.let { "$it%" } ?: ""
         battery.visibility = if (t.batteryPercent == null) INVISIBLE else VISIBLE
         val call = Call.now
         val showing = when {
             call != null -> { showCall(call); true }
+            // While charging, music that plays wins the card; paused or no song shows the charging.
+            t.charging && NowPlaying.latestState?.state != PlaybackState.STATE_PLAYING -> { showCharging(t, now); true }
+            showSong() -> true
             t.charging -> { showCharging(t, now); true }
-            else -> showSong()
+            else -> false
         }
         if (!showing) showWeather(t.miles ?: Truck.localeMiles())
         forecast.visibility = if (showing) GONE else VISIBLE
+        sky.kind = if (showing || silverado) "" else Weather.sky(Weather.forecast)
         val miles = t.miles ?: Truck.localeMiles()
         // The odometer when the truck shares it, else the distance added up from the speed.
         val tr = Trip.now; val meters = tr.meters(t.odometerKm)
-        trip.put(CardText.trip(meters, miles))
-        efficiency.put(Trip.efficiency(tr.wh, meters, miles) ?: "")
+        trip.text = CardText.trip(meters, miles)
+        efficiency.text = Trip.efficiency(tr.wh, meters, miles) ?: ""
         val r = ClusterNav.route
         val left = if (r.active) CardText.arriveBattery(t.batteryPercent, t.rangeM, r.destMeters) else null
-        arrive.put(left?.let { "Arrive $it%" } ?: "")
+        arrive.text = left?.let { "Arrive $it%" } ?: ""
     }
 
     /** The app playing, as the truck's own copy's icon; nothing when the truck doesn't have that app. */
@@ -187,7 +184,7 @@ class DriverCard(c: Context) : LinearLayout(c) {
     private fun showCharging(t: Truck, now: LocalTime) {
         val (top, bottom) = CardText.charging(t, now)
         art.visibility = GONE
-        song.put(top); artist.put(bottom)
+        song.text = top; artist.text = bottom
         progress.set(t.batteryPercent?.div(100f) ?: 0f, t.chargeLimit?.div(100f), wavy = false, moving = false)
         progress.visibility = VISIBLE
         mediaRow.visibility = VISIBLE; mediaRow.alpha = 1f
@@ -196,43 +193,107 @@ class DriverCard(c: Context) : LinearLayout(c) {
 
     /** On a call, in place of the music: the caller's photo (when the phone sends one), name, and how long or "Incoming call". */
     private fun showCall(call: Call.Now) {
-        showArt(call.photo)
-        song.put(call.name)
-        artist.put(Call.line(call.state, (SystemClock.elapsedRealtime() - call.since) / 1000))
+        art.setImageBitmap(call.photo); art.visibility = if (call.photo == null) GONE else VISIBLE
+        song.text = call.name
+        artist.text = Call.line(call.state, (SystemClock.elapsedRealtime() - call.since) / 1000)
         progress.visibility = INVISIBLE
         mediaRow.visibility = VISIBLE; mediaRow.alpha = 1f
         showApp(null)
     }
 
-    /** Nothing played yet: 5 days of weather, fetched now and then (Weather). Blank until the first forecast arrives. */
+    /** Nothing playing (Sierra; Silverado: nothing played yet): the next 5 hours, fetched now and then (Weather). Blank until the first forecast arrives. */
     private fun showWeather(fahrenheit: Boolean) {
         mediaRow.visibility = GONE
-        Weather.refresh(context, fahrenheit)
-        val days = Weather.days
+        Weather.refresh(context)
+        if (silverado) {  // the Silverado keeps its 5 days
+            val days = Weather.days(fahrenheit)
+            for (i in 0 until 5) {
+                val d = days.getOrNull(i)
+                hourNames[i].text = d?.name ?: ""; hourIcons[i].text = d?.icon ?: ""
+                hourTemps[i].text = d?.let { "${it.high}° ${it.low}°" } ?: "—"  // no forecast yet: dashes, not an empty card; hourRain[i].text = ""
+            }
+            return
+        }
+        val hours = Weather.hours(fahrenheit, android.text.format.DateFormat.is24HourFormat(context))
         for (i in 0 until 5) {
-            val d = days.getOrNull(i)
-            dayNames[i].put(d?.name ?: ""); dayIcons[i].put(d?.icon ?: "")
-            dayTemps[i].put(d?.let { "${it.high}° ${it.low}°" } ?: "")
+            val h = hours.getOrNull(i)
+            hourNames[i].text = h?.name ?: ""; hourIcons[i].text = h?.icon ?: ""
+            hourTemps[i].text = h?.let { "${it.temp}°" } ?: "—"
+            hourRain[i].text = h?.let { "💧${it.pop}%" } ?: ""
         }
     }
 
-    /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). False: nothing has played yet. */
+    /**
+     * The weather right now, faint over black so the words stay easy to read: a warm glow for sun, a cool one with rain
+     * streaks for rain, grey patches for clouds, a dim glow with a few stars at night. Fades out above the trip lines.
+     */
+    private class Sky : Drawable() {
+        var kind = ""
+            set(v) { if (field != v) { field = v; invalidateSelf() } }
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun draw(c: Canvas) {
+            c.drawColor(BLACK)
+            val w = bounds.width().toFloat(); val h = bounds.height().toFloat()
+            fun glow(x: Float, y: Float, r: Float, color: Int) {
+                p.shader = android.graphics.RadialGradient(x, y, r, color, 0, android.graphics.Shader.TileMode.CLAMP)
+                c.drawCircle(x, y, r, p); p.shader = null
+            }
+            when (kind) {
+                "sun", "partly" -> glow(w * 0.88f, 0f, w * 0.8f, 0x38FFD68C)
+                "cloud" -> { glow(w * 0.3f, h * 0.1f, w * 0.4f, 0x1FDCE1E8); glow(w * 0.75f, h * 0.18f, w * 0.45f, 0x1ADCE1E8) }
+                "rain", "snow" -> {
+                    glow(w * 0.7f, 0f, w * 0.9f, if (kind == "rain") 0x33A0B4CD else 0x33DCE6F0)
+                    // Slanted streaks (rain) or dots (snow), strongest at the top and gone by mid-card.
+                    p.shader = android.graphics.LinearGradient(0f, 0f, 0f, h * 0.5f, 0x14FFFFFF, 0, android.graphics.Shader.TileMode.CLAMP)
+                    p.strokeWidth = w / 300f
+                    val step = w / 15f
+                    var x = -h * 0.15f
+                    while (x < w) {
+                        if (kind == "rain") c.drawLine(x, 0f, x + h * 0.15f, h * 0.5f, p)
+                        else for (y in 0..5) c.drawCircle(x + y * step / 3f, y * h * 0.08f + (x % 23f), w / 220f, p)
+                        x += step
+                    }
+                    p.shader = null
+                }
+                "night" -> {
+                    glow(w * 0.85f, 0f, w * 0.65f, 0x2696A5DC)
+                    p.color = 0x66FFFFFF
+                    for ((fx, fy) in STARS) c.drawCircle(w * fx, h * fy, w / 300f, p)
+                }
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(cf: ColorFilter?) {}
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.OPAQUE
+
+        companion object { val STARS = listOf(0.2f to 0.06f, 0.62f to 0.04f, 0.82f to 0.13f, 0.42f to 0.16f, 0.1f to 0.22f, 0.93f to 0.05f) }
+    }
+
+    /** The phone's song, from AutoBridge's own media session (the one GM's dashboard reads). False: show the weather instead. */
     private fun showSong(): Boolean {
-        val m = media.metadata
+        val m = NowPlaying.latest
         val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
         // "Android Auto" is the placeholder title set on connecting, before the phone says what's playing.
         if (m == null || title.isNullOrBlank() || title == "Android Auto") { showApp(null); return false }
-        song.put(title)
-        artist.put(m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty())
+        song.text = title
+        artist.text = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
         val cover = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-        showArt(cover)
-        val state = media.playbackState
+        // Same cover object each second: set it again only when the song's cover changes.
+        if ((art.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap !== cover) art.setImageBitmap(cover)
+        art.visibility = if (cover == null) GONE else VISIBLE
+        val state = NowPlaying.latestState
+        // Sierra: paused or stopped hands the column back to the weather; the song returns when it plays again.
+        if (!silverado && state?.state != PlaybackState.STATE_PLAYING) { showApp(null); return false }
         val length = m.getLong(MediaMetadata.METADATA_KEY_DURATION)
         val at = state?.let { it.position + if (it.state == PlaybackState.STATE_PLAYING) SystemClock.elapsedRealtime() - it.lastPositionUpdateTime else 0 } ?: 0
         progress.visibility = if (length > 0) VISIBLE else INVISIBLE
-        if (length > 0) progress.set((at.toFloat() / length).coerceIn(0f, 1f), null, wavy = true, moving = state?.state == PlaybackState.STATE_PLAYING)
+        // The wave rolls only while parked (every car): a moving line beside the speed pulls the eye while driving.
+        val rolling = state?.state == PlaybackState.STATE_PLAYING && BridgeService.instance?.moving == false
+        if (length > 0) progress.set((at.toFloat() / length).coerceIn(0f, 1f), null, wavy = true, moving = rolling)
         mediaRow.visibility = VISIBLE
-        mediaRow.alpha = if (state?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused: dimmed
+        mediaRow.alpha = if (state?.state == PlaybackState.STATE_PLAYING) 1f else 0.6f  // paused (Silverado): dimmed
         showApp(NowPlaying.source)
         return true
     }

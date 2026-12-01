@@ -14,7 +14,7 @@ class BarTextTest {
         assertEquals(true, b.showPort)  // charging: the port shows
         assertEquals("P", b.gear); assertEquals("Park", b.gearWord)
         assertEquals("381", b.range);  /* rounded down, like GM */ assertEquals("mi", b.rangeUnit); assertEquals("164 / 207 kWh", b.energy)
-        assertEquals("—", b.mid)  // no speed while charging
+        assertEquals("—", b.mid); assertEquals("Speed", b.midLabel)  // speed stays in the middle while charging
         assertEquals("15 min", b.timeLeft); assertEquals("left", b.timeLabel)  // the time left sits next to the kW
         assertEquals("8", b.power); assertEquals("Limit 80%", b.meterRight); assertEquals("80 A max", b.caption)
         assertEquals(0.8f, b.meterMark, 1e-6f)
@@ -32,7 +32,7 @@ class BarTextTest {
         val t = charging.copy(gear = 0x8, chargeState = 3, portConnected = false, portOpen = false, rateMw = -24_000_000f, speedMs = 20.1f)
         val b = BarText.of(t, localeMiles = true)
         assertEquals("D", b.gear); assertEquals("Drive", b.gearWord)
-        assertEquals("45", b.mid); assertEquals("", b.timeLeft)
+        assertEquals("45", b.mid); assertEquals("mph", b.midUnit); assertEquals("", b.timeLeft)
         assertEquals("−24", b.power); assertEquals(BarText.Tone.GOOD, b.powerTone)  // regen
         // GM's layout: 0 a quarter in, regen on the short left side (up to 150 kW)
         assertEquals(BarText.METER_ZERO * (1 - 24f / 150f), b.meterFrom, 1e-5f); assertEquals(BarText.METER_ZERO, b.meterTo, 1e-6f)

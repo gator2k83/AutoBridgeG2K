@@ -65,7 +65,7 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
             .apply {
                 // Silverado: press and hold saves. Sierra: hold [HOLD_MS] while the top lights fill left to right (below);
                 // a long click still saves for TalkBack. Driving: load only, no saving.
-                setOnLongClickListener { if (!gm && (driving() || !talkBack())) false else { store(n, this); true } }
+                setOnLongClickListener { if (driving() || (!gm && !talkBack())) false else { store(n, this); true } }
                 (background as? LampDrawable)?.touch = { e -> holdTouch(n, this, e) }
             }
     }
@@ -117,11 +117,11 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         val litSeg = (level.coerceIn(0f, 1f) * SEGMENTS).roundToInt()
         val film = if (eq.enabled) 0.45f else 0.25f
         fun dull(c: Int) = android.graphics.Color.rgb(((c shr 16 and 0xFF) * film).toInt(), ((c shr 8 and 0xFF) * film).toInt(), ((c and 0xFF) * film).toInt())
-        val lit = IntArray(LIGHTS) { j -> if (j == 0 || litSeg > j * per) dull(colorAt(j * per + per - 1)) else LampDrawable.TOP_OFF }
+        // The first light is a fixed grey, so the chosen one shows even with the EQ off or dark light colours.
+        val lit = IntArray(LIGHTS) { j -> if (j == 0) MUTED else if (litSeg > j * per) dull(colorAt(j * per + per - 1)) else LampDrawable.TOP_OFF }
         val off = IntArray(LIGHTS) { LampDrawable.TOP_OFF }
         val current = s.eqPreset
-        // The chosen one also keeps its outline bright: under the black film the top lights alone were hard to see at a glance.
-        fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.apply { top = if (on) lit else off; (if (on) OUTLINE else OUTLINE_DULL).let { if (outline != it) outline = it } } }
+        fun top(v: View, on: Boolean) { (v.background as? LampDrawable)?.top = if (on) lit else off }
         presetViews.forEach { (name, v) -> top(v, name == current) }
         fullRow = IntArray(LIGHTS) { j -> dull(colorAt(j * per + per - 1)) }
         slots.forEachIndexed { i, v -> if (holding != i + 1) top(v, current == "Custom ${i + 1}") }
@@ -277,8 +277,8 @@ class EqPanel(context: Context, private val k: Float, private val gm: Boolean, p
         Lamp.lit(adjust, shown); adjust.alpha = if (driving()) 0.4f else 1f
         adjust.isEnabled = !driving()  // while driving: no press spring, no click sound, nothing happens (a disabled view gets no touches)
         adjust.contentDescription = if (driving()) "Edit bands, parked only" else "Edit bands, ${if (shown) "shown" else "hidden"}"
-        // Sierra while driving: only the presets, Custom 1–3 (load, not save) and Android Auto answer a tap.
-        val lock = !gm && driving()
+        // Every car while driving: only the presets, Custom 1–3 (load, not save) and Android Auto answer a tap.
+        val lock = driving()
         listOf(colors, power, crossover, mono, even, back).forEach { it.isEnabled = !lock; it.alpha = if (lock) 0.4f else 1f }
         hint.text = when {
             lock -> "Driving: presets and Custom only. Park the truck for the rest."

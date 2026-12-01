@@ -19,8 +19,8 @@ android {
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
-        // Shown in the truck's Settings next to each app's version. The build day, or -PreleaseDate=YYYY-MM-DD.
-        buildConfigField("String", "RELEASE_DATE", "\"${(findProperty("releaseDate") as String?) ?: LocalDate.now()}\"")
+        // The day it was built, shown beside the version in Settings (the release date).
+        buildConfigField("String", "RELEASE_DATE", "\"${LocalDate.now()}\"")
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
     }
@@ -52,4 +52,5 @@ dependencies {
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.car.app:app-automotive:1.7.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")  // Android's org.json is a stub in unit tests
 }

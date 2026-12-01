@@ -31,7 +31,7 @@ class SettingsDot(c: Context, k: Float, private val onOpen: () -> Unit, private 
         moving()
     }
 
-    /** While driving it's the EQ's icon, since a tap then opens only the EQ (presets only). */
+    /** Every car: while driving it's the EQ's icon, since a tap then opens only the EQ (presets only). */
     fun moving() {
         val driving = BridgeService.instance?.moving != false  // unknown counts as driving
         gear.visibility = if (driving) GONE else VISIBLE
@@ -64,7 +64,8 @@ class SettingsDot(c: Context, k: Float, private val onOpen: () -> Unit, private 
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = x; startY = y; dragging = false; held = false; alpha = 1f; postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong()) }
             MotionEvent.ACTION_MOVE -> {
-                if (!dragging && !held && (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop)) { dragging = true; removeCallbacks(hold) }
+                // Driving: a hurried tap that slides is still a tap, never a move.
+                if (!dragging && !held && BridgeService.instance?.moving == false && (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop)) { dragging = true; removeCallbacks(hold) }
                 if (dragging) {
                     x = (startX + e.rawX - downX).coerceIn(0f, (p.width - size).toFloat())
                     y = (startY + e.rawY - downY).coerceIn(0f, (p.height - size).toFloat())

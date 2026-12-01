@@ -11,10 +11,6 @@ import java.io.OutputStream
  * opens a TCP connection to us. Each frame is [u16 payload length][u16 message id][protobuf].
  */
 object Wireless {
-    /** Once a phone has paired by code, only Wi-Fi answers signed with the code count: any device on the hotspot could answer first. */
-    fun signedOnly(hasSaved: Boolean, pairedByCode: Boolean) = hasSaved && pairedByCode
-    /** Only TEST ([quiet] false) or a truck with nothing saved may replace saved hotspot details. */
-    fun mayReplace(quiet: Boolean, hasSaved: Boolean) = !quiet || !hasSaved
 
     const val UUID = "4de17a00-52cb-11e6-bdf4-0800200c9a66"
 
@@ -44,8 +40,44 @@ object Wireless {
         return Wifi(ssid, pw, bssid)
     }
 
+    /** The phone app's "version date" from its setup answer ("PHONE-VERSION 0.8.27 2026-12-01"); null from older ones. */
+    fun phoneVersion(reply: String) = reply.lineSequence().firstOrNull { it.startsWith("PHONE-VERSION ") }?.removePrefix("PHONE-VERSION ")?.trim()?.takeIf { it.isNotEmpty() && it.length < 60 }
+
+    /** The oldest phone app this truck app works fully with. Raise it whenever a release needs a new phone app. */
+    const val PHONE_NEEDED = "0.8.27"
+
+    /** True if phone app [version] is [PHONE_NEEDED] or newer (compares the numbers: 0.8.56 > 0.8.9). */
+    fun rightPair(version: String, needed: String = PHONE_NEEDED): Boolean {
+        fun nums(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val a = nums(version); val b = nums(needed)
+        for (i in 0 until maxOf(a.size, b.size)) { val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }; if (d != 0) return d > 0 }
+        return true
+    }
+
+    /** "0.8.27" and "2026-12-01" as Settings shows them: "0.8.27 · Dec 1, 2026". */
+    fun dated(version: String, isoDate: String?): String {
+        val d = isoDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return version
+        return "$version · ${d.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US))}"
+    }
+
     /** What Android reports instead of the real BSSID when Location is off. */
     const val HIDDEN_MAC = "02:00:00:00:00:00"
+
+    /** Once a phone has paired by code, only an answer signed with the code may be trusted: any device on the hotspot
+     *  could answer first with its own details. A brand-new truck has nothing to check against yet. */
+    fun signedOnly(hasSaved: Boolean, pairedByCode: Boolean) = hasSaved && pairedByCode
+
+    /** Only TEST ([quiet] false) or a brand-new truck may change saved details: on its own, a check could be answered
+     *  by any device on the hotspot pretending to be the phone. TEST too only once paired by code (its answers are then
+     *  signed); before that, saved details change by hand only. */
+    fun mayChange(quiet: Boolean, hasSaved: Boolean, pairedByCode: Boolean) = !hasSaved || (!quiet && pairedByCode)
+
+    /** Time to ask the phone to rejoin the hotspot: 5 s after the last session or search, 10 s after the last ask. */
+    fun shouldInvite(now: Long, busyAt: Long, invitedAt: Long) = now - busyAt >= 5000 && now - invitedAt >= 10_000
+
+    /** The phone is gone: pings stopped ([sincePing] ms ago), or never started within the first minute. */
+    fun phoneGone(sincePing: Long, sinceStart: Long) =
+        sincePing > BridgeService.PING_SILENCE_MS || (sincePing < 0 && sinceStart > BridgeService.FIRST_PING_MS)
 
     /**
      * Compares the phone app's answer ([reply]: null if the app wasn't found) with what the truck has

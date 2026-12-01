@@ -85,7 +85,8 @@ class LampDrawable(private val cut: Float, private val k: Float) : Drawable() {
     override fun draw(c: Canvas) {
         val b = bounds
         shape.bounds = b; shape.draw(c)
-        if (strip) {
+        // Under the black film (dulled) an off lamp draws nothing: "bar or no bar" reads at a glance, dull red on dark didn't.
+        if (strip && (on || onColor == LAMP_ON)) {
             val inset = if (lampShare > 0f) b.width() * (1 - lampShare) / 2 else 12 * k
             lamp.set(b.left + inset, b.bottom - 16 * k, b.right - inset, b.bottom - 11 * k)
             if (on && onColor == LAMP_ON) { glow.color = 0x66FF2A45; c.drawRoundRect(lamp, 2.5f * k, 2.5f * k, glow) }
@@ -208,6 +209,7 @@ object TruckDialog {
                     LinearLayout.LayoutParams(-2, if (gm) -2 else px(120)))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(52) })
         }
+        if (!Settings.silverado(c)) Lamp.film(panel)  // the Sierra's black-film look, like Settings
         d.setContentView(android.widget.ScrollView(c).apply { addView(panel) })  // never cut off on a short screen
         d.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))

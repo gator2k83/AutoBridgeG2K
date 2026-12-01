@@ -24,16 +24,18 @@ object Pairing {
     private val BY_CODE = "AB2".toByteArray()
     private const val NONCE = 16
     private const val PROOF = 32
-    /** No 0/O, 1/I/L: easy to read off a screen and type. 12 of these are about 59 bits, too many to guess. */
+    /** No 0/O, 1/I/L: easy to read off a screen and type. 16 of these are about 79 bits: too many to guess even offline
+     *  from one recorded handshake (12, about 59 bits, wasn't). Trucks keep a 12-letter code they already have. */
     private const val LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-    const val CODE_LENGTH = 12
+    const val CODE_LENGTH = 16
+    private const val OLD_LENGTH = 12
 
-    /** A new truck's pairing code, as shown: "K7QM-3XRP-9TWD". */
+    /** A new truck's pairing code, as shown: "K7QM-3XRP-9TWD-H4NB". */
     fun newCode(): String = SecureRandom().let { r -> (1..CODE_LENGTH).map { LETTERS[r.nextInt(LETTERS.length)] }.joinToString("") }.chunked(4).joinToString("-")
 
     /** What the owner typed, as a code (any case, spaces or dashes), or null if it can't be one. */
     fun normalize(typed: String): String? = typed.uppercase().filter { it.isLetterOrDigit() }
-        .takeIf { it.length == CODE_LENGTH && it.all { c -> c in LETTERS } }?.chunked(4)?.joinToString("-")
+        .takeIf { (it.length == CODE_LENGTH || it.length == OLD_LENGTH) && it.all { c -> c in LETTERS } }?.chunked(4)?.joinToString("-")
 
     /**
      * Phone side, right after accepting. With a [code] only a truck that knows it passes; with none (not typed yet)

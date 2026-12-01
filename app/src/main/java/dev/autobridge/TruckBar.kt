@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -24,7 +25,7 @@ object BarText {
     data class Bar(
         val gear: String, val gearWord: String,
         val range: String, val rangeUnit: String, val energy: String,
-        val mid: String,                                                     // speed
+        val mid: String, val midUnit: String, val midLabel: String,          // speed
         val timeLeft: String, val timeLabel: String,                         // while charging: "1 h 45 min", "to 80%"
         val charging: Boolean,
         val meterLeft: String, val meterCenter: String, val meterRight: String,
@@ -63,7 +64,7 @@ object BarText {
             rangeUnit = if (miles) "mi" else "km",
             energy = t.batteryWh?.let { "${(it / 1000).roundToInt()}" + (t.capacityWh?.let { c -> " / ${(c / 1000).roundToInt()}" } ?: "") + " kWh" } ?: "",
             mid = t.speedMs?.let { "${(it * if (miles) 2.23694f else 3.6f).roundToInt()}" } ?: NONE,
-            timeLeft = "", timeLabel = "", charging = t.charging,
+            midUnit = if (miles) "mph" else "km/h", midLabel = "Speed", timeLeft = "", timeLabel = "", charging = t.charging,
             meterLeft = "", meterCenter = "", meterRight = "", meterFrom = 0f, meterTo = 0f, meterMark = -1f,
             meterTone = Tone.GOOD, power = NONE, powerTone = Tone.NORMAL, caption = "",
             brakeOn = t.parkingBrake == true,
@@ -112,9 +113,13 @@ object BarText {
  * hidden door to settings) and the battery ring with the truck.
  */
 class TruckBar(context: Context) : FrameLayout(context) {
-    private val barH = (resources.displayMetrics.heightPixels * 0.14f).roundToInt() - 15  // everything inside scales from this
+    // Everything inside scales from this. The shorter side, so a portrait screen doesn't get a giant bar (the Sierra's
+    // screen is wider than tall, so it's unchanged). Wide, short screens never show the bar (Settings.barEnabled).
+    private val barH = resources.displayMetrics.let { (minOf(it.heightPixels, it.widthPixels) * 0.14f).roundToInt() - 15 }
     /** The charge door icon is also the hidden door to AutoBridge settings. */
     var onSettings: (() -> Unit)? = null
+    /** Holding P while parked (Sierra): the weather card. */
+    var onWeather: (() -> Unit)? = null
     private val big = barH * 0.25f
     private val unit = barH * 0.1f
     private val small = barH * 0.085f
@@ -143,11 +148,11 @@ class TruckBar(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad * 2, pad / 2, pad * 2, pad / 2)
             // No outline: the truck's own black screen edge frames it.
-            addView(gearIcon, LinearLayout.LayoutParams(icon, icon))
+            addView(gearIcon.apply { setOnTouchListener { _, e -> onWeather != null && hold(e) { onWeather?.invoke() } } }, LinearLayout.LayoutParams(icon, icon))
             gap()
             // Range in a ring, the battery's kWh under it; a tap brings the driver map back after GM's page switches.
             addView(rangeIcon.apply { setOnClickListener { BridgeService.instance?.showDriverMap() } }, LinearLayout.LayoutParams(icon, icon))
-            // The port only while it's open, plugged in or charging; otherwise the trip gauge takes its place. Speed is inside the gear icon.
+            // The port only while it's open: when hidden, the meter takes its room. Speed is inside the gear icon.
             gap()
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -342,7 +347,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
             for (i in 0..8) {
                 val a = Math.toRadians(135.0 + 270.0 * i / 8); val l = if (i % 2 == 0) 16f else 9f
                 c.drawLine(160f + 100f * kotlin.math.cos(a).toFloat(), 160f + 100f * kotlin.math.sin(a).toFloat(),
-                    160f + (100f - l) * kotlin.math.cos(a).toFloat(), 160f + (100f - l) * kotlin.math.sin(a).toFloat(), line(0xFF9AA0A6.toInt(), if (i % 2 == 0) 4f else 2.5f))
+                    160f + (100f - l) * kotlin.math.cos(a).toFloat(), 160f + (100f - l) * kotlin.math.sin(a).toFloat(), line(MUTED, if (i % 2 == 0) 4f else 2.5f))
             }
             val a = Math.toRadians(135.0 + 270.0 * (v ?: 0f))
             c.drawLine(160f + 90f * kotlin.math.cos(a).toFloat(), 160f + 90f * kotlin.math.sin(a).toFloat(),
@@ -364,7 +369,26 @@ class TruckBar(context: Context) : FrameLayout(context) {
             gear = g; gearWord = w; brake = b; speed = v
             contentDescription = "$w${v?.let { ", $it" } ?: ""}${if (b) ", parking brake on" else ""}"; invalidate()
         }
+        private var held = 0f
+        private var holding: android.animation.ValueAnimator? = null
+
+        /** Press and hold in Park: a white ring fills around the gear, then [done]. Anything but P ignores the touch. */
+        fun hold(e: android.view.MotionEvent, done: () -> Unit): Boolean = when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> (gear == "P").also { park ->
+                if (park) holding = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(800).apply {
+                    addUpdateListener { a ->
+                        held = a.animatedValue as Float; invalidate()
+                        if (held >= 1f && holding === a) { holding = null; held = 0f; invalidate(); if (gear == "P") done() }  // shifted during the hold: nothing
+                    }
+                    start()
+                }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { holding?.cancel(); holding = null; held = 0f; invalidate(); true }
+            else -> true
+        }
+
         override fun draw320(c: Canvas) {
+            if (held > 0f) c.drawArc(RectF(12f, 12f, 308f, 308f), -90f, 360f * held, false, line(WHITE, 7f))
             val color = when (gear) { "—" -> MUTED; "R" -> AMBER; else -> BLUE }
             val ring = RectF(30f, 30f, 290f, 290f)
             listOf("P", "R", "N", "D", "L").forEachIndexed { i, g ->
@@ -376,7 +400,10 @@ class TruckBar(context: Context) : FrameLayout(context) {
             }
             val v = speed
             if (v == null) word(c, gear, 214f, 140f, color, bold = true)
-            else word(c, v, 204f, if (v.length > 2) 104f else 128f, WHITE, bold = true)  // three digits still fit the ring
+            else {
+                word(c, v, 204f, if (v.length > 2) 104f else 128f, WHITE, bold = true)  // three digits still fit the ring
+                word(c, gear, 282f, 52f, color, bold = true)  // the gear stays readable under the speed, in the ring's gap
+            }
         }
     }
 
@@ -388,7 +415,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private val tick = Runnable { invalidate() }
         fun set(s: Int) {
             if (s == state) return
-            state = s; contentDescription = "Charge port ${WORDS[s].lowercase()}"; invalidate()
+            state = s; contentDescription = "Charge port ${WORDS[s].lowercase()}. Opens AutoBridge settings"; invalidate()
         }
         override fun draw320(c: Canvas) {
             tile(c)
@@ -439,7 +466,7 @@ class TruckBar(context: Context) : FrameLayout(context) {
                     if (state == CHARGING) c.drawPath(BOLT, fill(color))
                 }
             }
-            word(c, WORDS[state], 292f, 38f, WHITE)
+            word(c, WORDS[state], 296f, 44f, WHITE)
         }
         companion object {
             const val CHARGING = 4  // after BarText.Port's HIDDEN, CLOSED, PLUGGED, OPEN
@@ -454,14 +481,14 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private var range = ""; private var unit = ""; private var kwh = ""; private var pct: Int? = null
         fun set(r: String, u: String, e: String, p: Int?) {
             if (r == range && u == unit && e == kwh && p == pct) return
-            range = r; unit = u; kwh = e; pct = p; contentDescription = "Range $r $u, battery $e"; invalidate()
+            range = r; unit = u; kwh = e; pct = p; contentDescription = "Range $r $u, battery $e. Shows the driver map"; invalidate()
         }
         override fun draw320(c: Canvas) {
             val v = pct
             gauge(c, v?.div(100f), if (v != null && v <= 15) LOW else if (v != null && v <= 30) AMBER else MINT)
             word(c, range, 180f, if (range.length > 3) 82f else 96f, WHITE, bold = true)
-            word(c, unit, 226f, 40f, MUTED)
-            word(c, kwh, 306f, 38f, WHITE)
+            word(c, unit, 228f, 44f, MUTED)
+            word(c, kwh, 306f, 44f, WHITE)
         }
     }
 
@@ -470,21 +497,21 @@ class TruckBar(context: Context) : FrameLayout(context) {
         private var per: Float? = null; private var dist = ""; private var wh = 0f; private var miles = true
         fun set(p: Float?, d: String, w: Float, m: Boolean) {
             if (p == per && d == dist && (w / 100).toInt() == (wh / 100).toInt() && m == miles) return
-            per = p; dist = d; wh = w; miles = m; contentDescription = "Trip $d, ${"%.1f".format(p ?: 0f)} ${if (m) "miles" else "kilometres"} per kilowatt hour"; invalidate()
+            per = p; dist = d; wh = w; miles = m; contentDescription = "Trip $d, ${"%.1f".format(p ?: 0f)} ${if (m) "miles" else "kilometres"} per kilowatt hour. Opens AutoBridge settings"; invalidate()
         }
         override fun draw320(c: Canvas) {
             gauge(c, per?.div(SCALE), MINT)
             word(c, String.format(java.util.Locale.US, "%.1f", per ?: 0f), 170f, 92f, WHITE, bold = true)
-            word(c, if (miles) "mi/kWh" else "km/kWh", 212f, 34f, MUTED)
-            word(c, String.format(java.util.Locale.US, "%.1f kWh", wh / 1000f), 252f, 32f, MUTED)
-            word(c, dist, 306f, 40f, WHITE, bold = true)
+            // Readable at a glance (44/320 at least); the kWh used line made room for that.
+            word(c, if (miles) "mi/kWh" else "km/kWh", 222f, 44f, MUTED)
+            word(c, dist, 306f, 44f, WHITE, bold = true)
         }
         companion object { const val SCALE = 4f }  // the ring's top: 4 mi/kWh (the Sierra does about 2)
     }
 
     private class BatteryIcon(c: Context) : Icon(c) {
         private var pct: Int? = -1
-        private val truck = android.graphics.BitmapFactory.decodeResource(c.resources, R.drawable.sierra_truck)
+        private val truck = if (Settings.sierra(c)) android.graphics.BitmapFactory.decodeResource(c.resources, R.drawable.sierra_truck) else null  // no other car's picture yet
         fun set(v: Int?) {
             if (v == pct) return
             pct = v; contentDescription = v?.let { "Battery $it percent" } ?: "Battery unknown"; invalidate()
@@ -520,10 +547,10 @@ class TruckBar(context: Context) : FrameLayout(context) {
             fun d(v: Int) = (v * 0.8f).roundToInt()
             return (c and 0xFF000000.toInt()) or (d(c shr 16 and 0xFF) shl 16) or (d(c shr 8 and 0xFF) shl 8) or d(c and 0xFF)
         }
-        private val GREEN = film(0xFF81C995.toInt())
+        private val GREEN = film(dev.autobridge.GREEN)
         private val RED = film(LampDrawable.LAMP_ON)  // the buttons' lit red, under the film
-        private val BLUE = film(0xFF8AB4F8.toInt())
-        private val AMBER = film(0xFFF2BD64.toInt())
+        private val BLUE = film(dev.autobridge.BLUE)
+        private val AMBER = film(dev.autobridge.AMBER)
         private val MINT = GREEN  // one green everywhere (was a separate mint that clashed)
         private val LOW = RED
         private val BRAKE = RED

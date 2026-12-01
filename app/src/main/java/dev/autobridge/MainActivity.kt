@@ -31,8 +31,6 @@ import kotlin.math.roundToInt
 /** Full-screen Android Auto projection, with a status panel while no phone is connected. */
 /** Request code for the full-screen capture consent. */
 private const val CAPTURE = 7
-/** The screen shape goes in the log once per run, not on every resume. */
-private var shapeLogged = false
 
 class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var root: FrameLayout
@@ -44,11 +42,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     /** The see-through way into settings over Android Auto. */
     private lateinit var dot: SettingsDot
     private lateinit var settingsPanel: SettingsPanel
-    /** A one-off message (settings, missing Wi-Fi details): a line in the start screen's log. */
+    private lateinit var weatherCard: WeatherCard
+    /** A one-off message (settings, missing Wi-Fi details): a line in the start screen's log, and a toast while the
+     *  settings page covers that log (it was never seen). */
     private fun show(text: String) {
         panel.note(text)
-        // The start screen's log is hidden under the settings page: say it there too, or buttons seem dead.
-        if (::settingsPanel.isInitialized) settingsPanel.notify(text)
+        if (::settingsPanel.isInitialized && settingsPanel.visibility == View.VISIBLE) android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +58,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         settingsPanel = SettingsPanel(this, editWifi = ::editWifi, toast = ::show, onShapeChanged = ::shapeChanged, onExit = ::exitApp)
         // The truck's data in a black strip under Android Auto (always shown).
         truckBar = TruckBar(this).apply { onSettings = { settingsPanel.open() } }
+        weatherCard = WeatherCard(this)
+        truckBar.onWeather = { weatherCard.open(BridgeService.latestTruck) }  // hold P: only where the bar shows (tall screens)
         // While Android Auto comes up: the phone, the truck and one rolling step card, with the status lines underneath.
         panel = StartScreen(this, onSettings = { settingsPanel.open() },
             onLog = { BridgeService.instance?.sendLogs("startup") ?: show("AutoBridge isn't running yet") },
@@ -91,6 +92,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 addView(truckBar)
             })
             addView(settingsPanel, FrameLayout.LayoutParams(-1, -1))
+            addView(weatherCard, FrameLayout.LayoutParams(-1, -1))  // over everything, the truck bar too
         })
         root.setOnTouchListener(::onTouch)
         if (Settings.silverado(this)) useCurvedEdge()
@@ -100,16 +102,16 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onResume() {
         super.onResume()
         BridgeService.onStatus = { panel.status(it) }
-        BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it) }
+        BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it); weatherCard.truck(it) }
         BridgeService.capture = ::screenshot
-        BridgeService.onMoving = { moving -> if (moving) { wifiDialog?.dismiss(); WhatsNew.hide() } else WhatsNew.maybeShow(this); settingsPanel.movingChanged(); dot.moving() }
+        BridgeService.onMoving = { moving -> if (moving) { wifiDialog?.dismiss(); WhatsNew.hide() } else whatsNew(); settingsPanel.movingChanged(); dot.moving() }
         truckBar.show(BridgeService.latestTruck)
         dot.moving()
         BridgeService.instance?.fullForeground()
         ClusterNav.resumed(this)
         BridgeService.onVideoActive = { active ->
             panel.ready(active)
-            WhatsNew.maybeShow(this)  // over Android Auto too: the phone is back within a second of an update
+            whatsNew()  // a connect or disconnect while parked: still shown, over Android Auto too
             // A moment to see Android Auto's badge turn blue and the truck's lights come on, then the picture.
             if (active) panel.postDelayed({ if (BridgeService.instance?.video != null) panel.visibility = View.GONE }, 800)
             else { panel.visibility = View.VISIBLE; applyBar() }
@@ -126,9 +128,28 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         settingsPanel.shown(true)
         resumed = true
         root.requestLayout()  // measure again now that the bars are as set
-        root.post(::logScreenShape)
-        root.post { WhatsNew.maybeShow(this) }  // once after an update, in Park
+        whatsNew()  // once after an update, in Park
     }
+
+    override fun onPause() {
+        resumed = false
+        settingsPanel.shown(false)
+        WhatsNew.hide()
+        BridgeService.onStatus = null
+        BridgeService.onTruck = null
+        BridgeService.capture = null
+        BridgeService.onMoving = null
+        ClusterNav.paused(this)
+        BridgeService.onVideoActive = null
+        super.onPause()
+    }
+
+    private var resumed = false
+
+    /** What's new, a second later (a connect briefly ends the old session first), never over Settings or Weather. */
+    private fun whatsNew() = root.postDelayed({
+        if (resumed && settingsPanel.visibility != View.VISIBLE && weatherCard.visibility != View.VISIBLE) WhatsNew.maybeShow(this)
+    }, 1000)
 
     /**
      * The Silverado EV declares its curved right edge (285 px, full height) a display cutout, so Android kept AutoBridge
@@ -147,39 +168,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             ins
         }
     }
-
-    /**
-     * Once per run: the truck screen's shape as Android reports it. The Silverado EV's curved right corner is
-     * black under AutoBridge while GM's own CarPlay fills it; this tells whether the truck declares it a cutout.
-     */
-    private fun logScreenShape() {
-        if (shapeLogged || Build.VERSION.SDK_INT < 31) return
-        val ins = window.decorView.rootWindowInsets ?: return
-        shapeLogged = true
-        val wm = getSystemService(WindowManager::class.java)
-        val cut = ins.displayCutout?.let { "safe ${it.safeInsetLeft},${it.safeInsetTop},${it.safeInsetRight},${it.safeInsetBottom} areas ${it.boundingRects} waterfall ${it.waterfallInsets}" } ?: "none"
-        val corners = listOf(android.view.RoundedCorner.POSITION_TOP_LEFT, android.view.RoundedCorner.POSITION_TOP_RIGHT,
-            android.view.RoundedCorner.POSITION_BOTTOM_RIGHT, android.view.RoundedCorner.POSITION_BOTTOM_LEFT)
-            .joinToString { p -> ins.getRoundedCorner(p)?.let { "${it.radius} at ${it.center.x},${it.center.y}" } ?: "-" }
-        Log.i(TAG, "screen shape: display ${display?.mode?.let { "${it.physicalWidth}x${it.physicalHeight}" }}, " +
-            "max window ${wm.maximumWindowMetrics.bounds}, window ${wm.currentWindowMetrics.bounds}, cutout $cut, " +
-            "rounded corners (TL, TR, BR, BL) $corners, system bars ${ins.getInsets(android.view.WindowInsets.Type.systemBars())}")
-    }
-
-    override fun onPause() {
-        resumed = false
-        settingsPanel.shown(false)
-        WhatsNew.hide()
-        BridgeService.onStatus = null
-        BridgeService.onTruck = null
-        BridgeService.capture = null
-        BridgeService.onMoving = null
-        ClusterNav.paused(this)
-        BridgeService.onVideoActive = null
-        super.onPause()
-    }
-
-    private var resumed = false
 
     /**
      * True when the screen is laid out the way the settings say: on screen, full window, status bar and truck bar as
@@ -228,7 +216,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onDestroy() { wifiDialog?.dismiss(); super.onDestroy() }  // no leaked window when the app closes
 
     @Deprecated("Back gesture; this app has no AndroidX")
-    override fun onBackPressed() { if (!settingsPanel.close()) super.onBackPressed() }
+    override fun onBackPressed() { if (!weatherCard.close() && !settingsPanel.close()) super.onBackPressed() }
 
     /**
      * The whole screen as a PNG: whatever is showing (Android Auto, the truck bar, settings, EQ). The video is

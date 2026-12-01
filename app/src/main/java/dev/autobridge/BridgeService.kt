@@ -51,7 +51,6 @@ class BridgeService : Service() {
         /** Latest truck values, for the bar under Android Auto. */
         @Volatile var latestTruck = Truck()
         private var lastSpeedNs = 0L
-        private var lastRateNs = 0L
         /** Name of the phone that last connected over Bluetooth (settings page). */
         @Volatile var phoneName: String? = null
         const val EXTRA_BOOT = "boot"
@@ -117,6 +116,9 @@ class BridgeService : Service() {
         instance = this
         Logs.startCapture(this)
         Trip.load(this)
+        // GM's turn arrows stay off while the driver map has the driver display (0.8.35-dev had switched them back on).
+        if (Settings(this).driverMap && packageManager.getComponentEnabledSetting(android.content.ComponentName(this, ClusterNavService::class.java)) !=
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) DriverMap.setTurnArrows(this, false)
         Settings(this).let { s ->
             Equalizer.music.gains = Equalizer.decode(s.eqGains); Equalizer.music.enabled = s.eqEnabled
             Equalizer.music.cutHz = s.eqCut; Equalizer.music.monoBass = s.eqMono; Equalizer.music.level = s.eqLevel  // set only from the Sierra page; off elsewhere
@@ -313,8 +315,6 @@ class BridgeService : Service() {
         val car = carIp() ?: return false.also { if (!quiet) { lastCheck = "Wi-Fi check: the truck's hotspot is off"; say(lastCheck!!) } }
         val s = Settings(this)
         val saved = s.wifi()
-        // Once a phone has paired by code, only an answer signed with the code may be trusted: any device on the
-        // hotspot could answer first with its own details. A brand-new truck has nothing to check against yet.
         val signedOnly = Wireless.signedOnly(saved != null, s.pairedByCode)
         val code = s.pairCode
         val replies = java.util.concurrent.ConcurrentHashMap<Socket, String>()
@@ -324,9 +324,8 @@ class BridgeService : Service() {
             so.getOutputStream().apply { write(nonce); flush() }
             // At most 1 KB (a real answer is under 250 bytes): a device on the hotspot that never stops sending can't fill memory.
             val buf = ByteArray(1024); var n = 0; val input = so.getInputStream()
-            // and 5 s in all: a device sending a byte every few seconds can't hold the check (and its lock) for an hour
-            val end = System.currentTimeMillis() + 5000
-            while (n < buf.size && System.currentTimeMillis() < end) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+            val end = android.os.SystemClock.elapsedRealtime() + 5000  // and 5 s in all: a byte every 4.9 s can't hold the check
+            while (n < buf.size && android.os.SystemClock.elapsedRealtime() < end) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
             val (body, signed) = Pairing.checkSetup(code, nonce, buf.decodeToString(0, n))
             (signed || !signedOnly).also { if (it) replies[so] = body }
         }
@@ -337,12 +336,11 @@ class BridgeService : Service() {
                 catch (_: IOException) { so.close(); null } } }
             (known ?: sweep(pool, car, Wireless.PHONE_SETUP_PORT) { ask(it) })?.use { replies[it] }
         } finally { pool.shutdownNow() }
+        reply?.let(Wireless::phoneVersion)?.let { s.phoneVersion = it }
         if (reply == null && quiet) return false
         val (found, checked) = Wireless.checkSetup(reply, saved)
             .let { if (reply == null && signedOnly) it.first to "Wi-Fi check: no answer signed with this truck's pairing code. Is AutoBridge Phone open on the hotspot, with the pairing code (Settings) typed in?" else it }
-        // Only TEST or a brand-new truck may change saved details: on its own, a check could be answered by any
-        // device on the hotspot pretending to be the phone.
-        val fix = found?.takeIf { Wireless.mayReplace(quiet, saved != null) }
+        val fix = found?.takeIf { Wireless.mayChange(quiet, saved != null, s.pairedByCode) }
         val message = if (found != null && fix == null && saved != null)
             "Wi-Fi check: the hotspot ${Wireless.differences(found, saved).joinToString(" and ")} on your phone differs from the truck's; tap TEST in settings to use the phone's"
         else checked
@@ -419,7 +417,7 @@ class BridgeService : Service() {
             val send = invite ?: continue
             val now = System.currentTimeMillis()
             if (handle != 0L || searching.get()) { busyAt = now; continue }
-            if (now - busyAt < 5000 || now - invitedAt < 10_000) continue
+            if (!Wireless.shouldInvite(now, busyAt, invitedAt)) continue
             invitedAt = now
             say("No Android Auto: asking the phone to rejoin the hotspot")
             runCatching { send() }.onFailure { Log.i(TAG, "invite failed: $it") }
@@ -439,7 +437,7 @@ class BridgeService : Service() {
             val h = handle.takeIf { it != 0L } ?: return
             val since = Native.sincePingMs(h)  // -1 until the first ping
             if (since >= 0) pinged = true
-            if (since > PING_SILENCE_MS || (since < 0 && System.currentTimeMillis() - startedAt > FIRST_PING_MS)) {
+            if (Wireless.phoneGone(since, System.currentTimeMillis() - startedAt)) {
                 endSession()
                 say("Disconnected: the phone stopped answering (Wi-Fi lost?)")
                 busyAt = 0  // ask the phone to rejoin right away, not after the usual 5 s settle
@@ -518,6 +516,7 @@ class BridgeService : Service() {
     private fun driverSurfaceChanged() {
         val d = driverDecoder ?: return
         val s = DriverMap.surface
+        Log.i(TAG, "driver map: ${if (s != null) "screen surface ready, video moved onto it" else "screen surface gone, video parked"}")
         if (s != null) d.attach(s) else d.detach()
         if (s != null) handle.takeIf { it != 0L }?.let { Native.driverFocus(it) }  // a key frame for the new surface
     }
@@ -558,7 +557,7 @@ class BridgeService : Service() {
                         if (b == 'V'.code) {  // the phone app's version and release date, up to the newline
                             val line = StringBuilder()
                             while (line.length < 64) { val c = input.read(); if (c < 0 || c == '\n'.code) break; line.append(c.toChar()) }
-                            Settings(this).phoneApp = line.toString()
+                            Settings(this).phoneVersion = line.toString().replace('|', ' ')  // 0.8.26's way; later phones put it in the setup answer
                         }
                     }
                 }
@@ -570,6 +569,10 @@ class BridgeService : Service() {
     /** The phone app's screenshot button: AutoBridge's screen as the driver sees it, saved next to the logs. */
     private fun sendScreenshot() {
         val ip = phoneIp ?: return
+        if (sealCode() == null) return say(NEED_CODE)
+        // shortcut: frees after 5 s rather than when both pictures are sent; enough for a button press
+        if (!shotBusy.compareAndSet(false, true)) return
+        main.postDelayed({ shotBusy.set(false) }, 5000)
         val grab = capture
         main.post {
             // Not on the main screen: still take the driver display below.
@@ -603,7 +606,13 @@ class BridgeService : Service() {
         if (auto && now - lastAutoLog < 120_000) return
         if (auto) lastAutoLog = now
         val ip = phoneIp ?: return say("No phone found yet, so logs can't be sent")
-        thread(name = "ab-logs") {
+        if (sealCode() == null) return say(NEED_CODE)
+        if (!logBusy.compareAndSet(false, true)) return  // one is already on its way
+        thread(name = "ab-logs") { try { sendLogsNow(reason, ip) } finally { logBusy.set(false) } }
+    }
+
+    private fun sendLogsNow(reason: String, ip: String) {
+        run {
             val name = Logs.name(reason)
             val s = Settings(this)
             val header = listOf(
@@ -612,9 +621,7 @@ class BridgeService : Service() {
                 "Screen: ${s.viewW}x${s.viewH}, video: ${video?.let { "${it.codecW}x${it.codecH}" } ?: "not connected"}, H.265 ${if (s.hevcFailed) "failed in this version" else "allowed"}",
                 "GPS: ${if (gpsAllowed()) "allowed" else "not allowed"}, voice button: ${VoiceAssistant.status(this)}",
                 "Truck: $latestTruck",
-                // The destination only in a sealed log: until the code is typed on the phone, anyone with the hotspot password could read it.
-                if (sealCode() != null) "Route: ${ClusterNav.route}, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}"
-                else "Route: hidden until the pairing code is typed into AutoBridge Phone, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}",
+                "Route: ${if (ClusterNav.route.active) "active" else "none"}, cluster ${if (ClusterNav.sink != null) "bound" else "not bound"}",
                 "Status: " + synchronized(this) { recent.joinToString(" | ") },
                 "Car permissions: ${TruckProbe.permissions(this)}",
                 "Android Auto size: ${if (s.aaDpi > 0) "${s.aaDpi}" else "Auto ${Display.dpi(this)}"}, hidden icons ${s.aaHidden} (1 clock, 2 signal, 4 battery)",
@@ -631,6 +638,12 @@ class BridgeService : Service() {
             }
         }
     }
+
+    /** Logs and screenshots hold the odometer, hotspot and screen: they go only encrypted with the pairing code. */
+    private val NEED_CODE = "Type this truck's pairing code (Settings) into AutoBridge Phone first: logs are sent only encrypted"
+    /** One log and one screenshot at a time: a flood of requests on the log line can't start a thread per byte. */
+    private val logBusy = java.util.concurrent.atomic.AtomicBoolean()
+    private val shotBusy = java.util.concurrent.atomic.AtomicBoolean()
 
     /** Logs and screenshots are encrypted with the pairing code once the phone has it (it then refuses plain ones). */
     private fun sealCode() = Settings(this).let { if (it.pairedByCode) it.pairCode else null }
@@ -707,8 +720,9 @@ class BridgeService : Service() {
     private fun readCarInfo(props: CarPropertyManager): Array<String> {
         fun read(id: Int) = runCatching { props.getProperty<Any>(id, 0).value?.toString()?.trim() ?: "" }.getOrDefault("")
         val make = read(VehiclePropertyIds.INFO_MAKE)
-        // GM reports its internal code: name the truck the way the owner would.
-        val model = read(VehiclePropertyIds.INFO_MODEL).let { if (it == "BT1CG") "Sierra EV Denali" else it }
+        // GM reports its internal code: name the truck the way the owner would (add each vehicle's code here).
+        val model = read(VehiclePropertyIds.INFO_MODEL).let { Settings.MODEL_NAMES[it] ?: it }
+        if (make.isNotEmpty()) { prefs.make = make; prefs.model = model }
         return arrayOf(make, model, read(VehiclePropertyIds.INFO_MODEL_YEAR))
             .also { Log.i(TAG, "truck for Android Auto: ${it.joinToString(" ").ifBlank { "not shared" }}") }
     }
@@ -731,16 +745,12 @@ class BridgeService : Service() {
                         if (g != null) Trip.update(save = true) { Trip.gear(it, g == 0x4, System.currentTimeMillis(), truck.odometerKm) }
                     }.let { truck.copy(gear = it) }
                     VehiclePropertyIds.PARKING_BRAKE_ON -> truck.copy(parkingBrake = x as? Boolean)
-                    VehiclePropertyIds.EV_BATTERY_LEVEL -> truck.copy(batteryWh = x as? Float)
+                    // This trip's energy: what left the battery, by the truck's own kWh reading (matches GM's Current Trip).
+                    VehiclePropertyIds.EV_BATTERY_LEVEL -> (x as? Float).also { wh -> Trip.update { Trip.battery(it, truck.batteryWh, wh, truck.charging) } }
+                        .let { truck.copy(batteryWh = it) }
                     VehiclePropertyIds.INFO_EV_BATTERY_CAPACITY -> truck.copy(capacityWh = x as? Float)
                     VehiclePropertyIds.RANGE_REMAINING -> truck.copy(rangeM = x as? Float)
-                    VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> (x as? Float).also { mw ->
-                        // This trip's energy: power x time since the last reading, out of the battery while not charging (regen counts back).
-                        val dt = (v.timestamp - lastRateNs) / 1e9f
-                        val prev = truck.rateMw
-                        if (mw != null && prev != null && lastRateNs != 0L && dt in 0f..5f && !truck.charging) Trip.update { it.copy(wh = it.wh + prev / 1000f * dt / 3600f) }
-                        lastRateNs = v.timestamp
-                    }.let { truck.copy(rateMw = it) }
+                    VehiclePropertyIds.EV_BATTERY_INSTANTANEOUS_CHARGE_RATE -> truck.copy(rateMw = x as? Float)
                     VehiclePropertyIds.EV_CHARGE_STATE -> truck.copy(chargeState = x as? Int)
                     VehiclePropertyIds.EV_CHARGE_TIME_REMAINING -> truck.copy(chargeSec = x as? Int)
                     VehiclePropertyIds.EV_CHARGE_PERCENT_LIMIT -> truck.copy(chargeLimit = x as? Float)
@@ -807,15 +817,20 @@ class BridgeService : Service() {
 
 /** Wi-Fi details the phone is given (the car's own hotspot). */
 class Settings(private val context: Context) {
+    private val wide by lazy { wide(context) }
     companion object {
+        val MODEL_NAMES = mapOf("BT1CG" to "Sierra EV Denali")
         /** Only the Silverado EV's screen is this wide; the Sierra EV's is nearly square. */
         fun wide(c: Context) = c.resources.displayMetrics.let { it.widthPixels > it.heightPixels * 3 / 2 }
-        /** A Silverado EV or a Cadillac (Vistiq) gets GM's Chevrolet look ([Gm]); a Sierra keeps the black, red-lamp one.
-         *  GM's make decides; a wide screen (only the Silverado EV's) settles it while the car service hasn't answered. */
-        fun silverado(c: Context) = silverado(make(), wide(c))
-        fun silverado(make: String, wide: Boolean) = cadillac(make) || make.contains("chev", ignoreCase = true) || (!make.contains("gmc", ignoreCase = true) && wide)
+        /** A Silverado EV or a Cadillac (Vistiq) gets GM's Chevrolet look ([Gm]); every other car the black, red-lamp one. The
+         *  make decides (saved the first time the car shares it, so every screen agrees from the start); a wide screen only before that. */
+        fun silverado(c: Context) = silverado(Settings(c).make, wide(c))
+        fun silverado(make: String, wide: Boolean) = if (make.isBlank()) wide else make.contains("chev", ignoreCase = true) || cadillac(make)
         fun cadillac(make: String) = make.contains("cadillac", ignoreCase = true)
-        fun make() = BridgeService.instance?.carInfo?.get(0) ?: ""
+        /** The make the car shared, as saved. */
+        fun make(c: Context) = Settings(c).make
+        /** The Sierra's name and picture: a GMC, or any car before it has shared its make. */
+        fun sierra(c: Context) = Settings(c).make.let { it.isBlank() || it.contains("gmc", ignoreCase = true) } && !silverado(c)
         // Android Auto's session_configuration bits (ServiceDiscoveryResponse field 13)
         const val HIDE_CLOCK = 1
         const val HIDE_SIGNAL = 2
@@ -839,8 +854,6 @@ class Settings(private val context: Context) {
     var aaHidden: Int get() = p.getInt("aaHidden", 0); set(v) { p.edit().putInt("aaHidden", v).commit() }
     /** The screen has laid out with the curved edge in use (0.8.25+), so the saved width includes it. */
     var edgeLaidOut: Boolean get() = p.getBoolean("edgeLaidOut", false); set(v) { if (v != edgeLaidOut) p.edit().putBoolean("edgeLaidOut", v).apply() }
-    /** "0.8.26|2026-12-01" as the phone app last told us (0.8.26+); empty until then. */
-    var phoneApp: String get() = p.getString("phoneApp", "") ?: ""; set(v) { if (v != phoneApp) p.edit().putString("phoneApp", v).apply() }
     /** An end-of-drive log didn't reach the phone; it goes at the next connection. */
     var logOwed: Boolean get() = p.getBoolean("logOwed", false); set(v) { p.edit().putBoolean("logOwed", v).commit() }  // commit: the truck may power off next
     /** H.265 failed to start in this app version; each update tries it again. */
@@ -851,8 +864,12 @@ class Settings(private val context: Context) {
 
     /** The truck bar under Android Auto (settings page). */
     // commit(), not apply(): changing these restarts the process right after (SettingsPanel), which would lose a pending write.
-    // Always off on a Silverado: GM's own bar is there, and its page has no switch (an old saved "on" can't stick).
-    var barEnabled: Boolean get() = !silverado(context) && p.getBoolean("bar", true); set(v) { p.edit().putBoolean("bar", v).commit() }
+    // Only on a tall screen like the Sierra's: a wide, short one (Silverado EV and any car like it) never gets the bar,
+    // and has no switch for it (an old saved "on" can't stick).
+    var barEnabled: Boolean get() = !wide && p.getBoolean("bar", true); set(v) { p.edit().putBoolean("bar", v).commit() }
+    /** The car's make and model as it last shared them ("" until then). */
+    var make: String get() = p.getString("make", "") ?: ""; set(v) = p.edit().putString("make", v).apply()
+    var model: String get() = p.getString("model", "") ?: ""; set(v) = p.edit().putString("model", v).apply()
     /** The truck's own status bar at the top (settings page); off gives Android Auto that space too. */
     var statusBarShown: Boolean get() = p.getBoolean("statusBar", true); set(v) { p.edit().putBoolean("statusBar", v).commit() }
     /** Offer the sharper H.265 1440p picture (settings page); off forces the proven 1080p. */
@@ -881,6 +898,8 @@ class Settings(private val context: Context) {
     fun newPairCode() { p.edit().putString("pairCode", Pairing.newCode()).commit() }
     /** Set the first time a phone pairs by code: from then on the hotspot password alone is refused. */
     var pairedByCode: Boolean get() = p.getBoolean("pairedByCode", false); set(v) = p.edit().putBoolean("pairedByCode", v).apply()
+    /** The phone app's "version date", from its last setup answer ("" until a phone app new enough says). */
+    var phoneVersion: String get() = p.getString("phoneVersion", "") ?: ""; set(v) = p.edit().putString("phoneVersion", v).apply()
 
     fun forget() = p.edit().remove("ssid").remove("password").remove("bssid").apply()
 

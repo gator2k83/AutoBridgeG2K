@@ -46,7 +46,9 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
     private var roll = 0f; private var rollFrom = 0f; private var rollTo = 0f; private var rollAt = 0L
     private var logAt = 0L
 
-    private val k0 = resources.displayMetrics.widthPixels / 2012f
+    // Width-scaled like the mockup; a shorter screen than the Sierra's (wide, short) is held to its height so the buttons fit.
+    // A wide screen (Silverado EV) stays width-scaled. Screen shape decides, not the make.
+    private val k0 = resources.displayMetrics.let { if (Settings.wide(c)) it.widthPixels / 2012f else minOf(it.widthPixels / 2012f, it.heightPixels / 1650f) }
     /** Silverado EV: its own layout and GM's Chevrolet look. The Sierra's stays as it was. */
     private val silverado = Settings.silverado(c)
     private val ks = resources.displayMetrics.widthPixels / 2629f
@@ -57,6 +59,7 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         else IconButton(false).apply { contentDescription = "Send the log to the phone"; setOnClickListener { onLog() } }
     private val retry: View = if (silverado) Gm.item(c, ks, null, "Retry", 36f) { onRetry() }.apply { lit = true } else Lamp.button(c, k0, "Retry", 36f) { onRetry() }
     private val send: View = if (silverado) Gm.item(c, ks, null, "Send log", 36f) { onLog() }.apply { lit = true } else Lamp.button(c, k0, "Send log", 36f) { onLog() }
+    init { if (!silverado) { Lamp.film(retry); Lamp.film(send) } }  // the Sierra's black-film look
 
     init {
         if (silverado) background = Gm.Glass() else setBackgroundColor(BLACK)
@@ -90,7 +93,11 @@ class StartScreen(c: Context, onSettings: () -> Unit, private val onLog: () -> U
         rollTo(state.step.toFloat())
         speak()
         showButtons(); scene.invalidate()
+        // The problem is only drawn: TalkBack reads it, and says it once when it appears.
+        val why = state.failed.takeIf { failed() }
+        if (why != spoken) { spoken = why; scene.contentDescription = why ?: "AutoBridge is connecting"; why?.let { scene.announceForAccessibility(it) } }
     }
+    private var spoken: String? = "unset"
 
     /** The drawing has no text views: tell TalkBack what it shows, and announce changes. */
     private fun speak() {
