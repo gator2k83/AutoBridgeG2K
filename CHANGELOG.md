@@ -3,6 +3,17 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.26 (December 1, 2026, truck app and phone app)
+Update both apps: the truck app from the Play Store test, and AutoBridge Phone from the link above.
+- Settings shows the truck app's and the phone app's versions with their release dates, and says when the phone app needs updating to match.
+- What's New: now also shows over Android Auto when you're parked, and includes the update before this one if you missed it. Got it sits next to the title.
+- New pairing code: a New code button under the pairing code (Park only, asks first). A lost or sold phone that knew the old code is locked out; type the new code into AutoBridge Phone.
+- While driving, the floating button opens only the equalizer presets on every truck. Settings opens in Park.
+- Force Close asks before closing Android Auto. Messages from Settings buttons now show on the Settings page.
+- Silverado and Vistiq: bigger text and floating button in Settings, and the dialogs in GM's look. Sierra: the pairing code is easier to hold, and the chosen EQ preset keeps a bright outline.
+- Connection fixes: the truck no longer hangs up Bluetooth when the hotspot isn't ready yet; one picture error can no longer slowly freeze the video; after a crash the screen comes back at the next connection; the end-of-drive log is kept for the next connection in more cases. Your destination is left out of logs until the pairing code is typed into the phone app.
+- Phone app: another app on the phone can't take over the waiting Android Auto connection; a slow device on the hotspot can't block the truck's handshake; logs are only taken on the truck's hotspot; a failed log save no longer stops the relay; bigger buttons.
+
 ## 0.8.25 (December 1, 2026, truck app only)
 - What's new screen: once after each update, AutoBridge shows what changed, in your truck's own look and only what applies to it. It shows in Park on the start screen, and Got it closes it until the next update.
 - Silverado EV: Android Auto now fills the curved strip on the right of the screen, which used to stay black (the truck marks it as a screen cutout).

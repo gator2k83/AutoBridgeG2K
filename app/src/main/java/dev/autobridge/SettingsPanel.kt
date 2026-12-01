@@ -378,9 +378,14 @@ class SettingsPanel(
         hotspot.text = s.ssid.ifEmpty { "Not set" }
         hotspotDetail.text = if (s.bssid.isEmpty()) (if (silverado) "Enter it with Edit, then tap Check Wi-Fi" else "Open AutoBridge Phone, or Edit") else "${s.bssid} · password ${if (s.password.isEmpty()) "missing" else "saved"}"
         voiceDetail.text = if (VoiceAssistant.held(context)) "Google, through the phone" else "Truck assistant"  // the whole status didn't fit
-        version.text = released(runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—", BuildConfig.RELEASE_DATE)
+        val truckApp = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
+        version.text = released(truckApp, BuildConfig.RELEASE_DATE)
         // The phone app tells the truck its version over the log line (0.8.26 and newer); an older one never does.
-        phoneVersion.text = s.phoneApp.split("|").let { if (it[0].isEmpty()) "Update the phone app" else released(it[0], it.getOrNull(1)) }
+        phoneVersion.text = s.phoneApp.split("|").let { when {
+            it[0].isEmpty() -> "Update the phone app"
+            it[0] != truckApp -> "${it[0]} · update to $truckApp"  // both apps are released together with one number: a different one isn't the right pair
+            else -> released(it[0], it.getOrNull(1))
+        } }
         phoneVersion.contentDescription = if (s.phoneApp.isEmpty()) "Phone app version not known: AutoBridge Phone 0.8.26 or newer reports it" else null
         val service = BridgeService.instance
         val video = service?.video
