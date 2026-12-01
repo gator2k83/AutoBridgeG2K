@@ -3,6 +3,13 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.23 (November 30, 2026, truck app only)
+- Start screen: the times in the status lines start over when the phone reconnects, and TalkBack reads the current step or the problem. The error title follows one rule everywhere ("Truck hotspot not set", "Android Auto disconnected"). The Silverado's status lines use GM's navy greys.
+- Silverado EV: the hotspot and Forget dialogs keep finger-sized buttons on the short screen. Settings hint text is easier to read.
+- The Wi-Fi check gives up after 5 seconds instead of hanging on a slow device.
+- Weather: the log no longer records your location, and it looks for a location again after 30 seconds instead of 5 minutes.
+- Less work while driving: the truck bar, battery card and driver card skip updates that change nothing, the battery sweep reuses its gradient, and the truck readings skip formatting values they won't show.
+
 ## 0.8.22 (November 30, 2026, truck app only)
 - Cadillac Vistiq (and other Cadillac EVs): the same treatment as the Silverado EV. Settings and the Equalizer in GM's look, sized to fit the screen with nothing to scroll, the name VISTIQ at the top of Settings, the wide start screen, and no truck bar. The Sierra is unchanged.
 - Silverado EV: new start screen in GM's Chevrolet look. One wide box near the top with "Waiting for your phone" and Settings inside it, the phone and the truck on a dotted line that lights blue, the step card rolling on the line, and the status lines underneath. Nothing sits near the bottom edge. The line under the box now changes with the card, not before it. The Sierra's start screen is unchanged.
