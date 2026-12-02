@@ -4,11 +4,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.util.Log
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -25,59 +25,60 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 /** Full-screen Android Auto projection, with a status panel while no phone is connected. */
+/** Request code for the full-screen capture consent. */
+private const val CAPTURE = 7
+
 class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var root: FrameLayout
     /** Everything on screen: Android Auto, the truck bar and the settings pages on top. */
     private lateinit var screen: FrameLayout
     private lateinit var surface: SurfaceView
-    private lateinit var panel: LinearLayout
-    private lateinit var status: TextView
+    private lateinit var panel: StartScreen
     private lateinit var truckBar: TruckBar
+    /** The see-through way into settings over Android Auto. */
+    private lateinit var dot: SettingsDot
     private lateinit var settingsPanel: SettingsPanel
-    private var statusText = ""
-    private var cursorOn = true
-    private val blink = object : Runnable {
-        override fun run() {
-            if (panel.visibility == View.VISIBLE) { cursorOn = !cursorOn; status.text = Console.render(statusText, cursorOn) }  // hidden under the video: skip
-            status.postDelayed(this, 500)
-        }
+    private lateinit var weatherCard: WeatherCard
+    /** A one-off message (settings, missing Wi-Fi details): a line in the start screen's log, and a toast while the
+     *  settings page covers that log (it was never seen). */
+    private fun show(text: String) {
+        panel.note(text)
+        if (::settingsPanel.isInitialized && settingsPanel.visibility == View.VISIBLE) android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
     }
-
-    private fun show(text: String) { statusText = text; status.text = Console.render(text, cursorOn) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         surface = SurfaceView(this).apply { holder.addCallback(this@MainActivity) }
-        // The waiting screen looks like a Linux console: monospace, coloured status tags, blinking cursor.
-        status = TextView(this).apply { textSize = 20f; typeface = Typeface.MONOSPACE; setLineSpacing(8f, 1f) }
         settingsPanel = SettingsPanel(this, editWifi = ::editWifi, toast = ::show, onShapeChanged = ::shapeChanged, onExit = ::exitApp)
-        val settings = TextView(this).apply {
-            text = "Settings"; textSize = 18f; setTextColor(WHITE); gravity = Gravity.CENTER; setPadding(56, 28, 56, 40)
-            Lamp.style(this, resources.displayMetrics.widthPixels / 2012f, 18f)  // the 0.8 button: black, white text, red lamp
-            setOnClickListener { settingsPanel.open() }
-        }
         // The truck's data in a black strip under Android Auto (always shown).
         truckBar = TruckBar(this).apply { onSettings = { settingsPanel.open() } }
-        panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Console.BACKGROUND)
-            setPadding(64, 48, 64, 48)
-            addView(status, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(settings, LinearLayout.LayoutParams(-2, -2))
+        weatherCard = WeatherCard(this)
+        truckBar.onWeather = { weatherCard.open(BridgeService.latestTruck) }  // hold P: only where the bar shows (tall screens)
+        // While Android Auto comes up: the phone, the truck and one rolling step card, with the status lines underneath.
+        panel = StartScreen(this, onSettings = { settingsPanel.open() },
+            onLog = { BridgeService.instance?.sendLogs("startup") ?: show("AutoBridge isn't running yet") },
+            onRetry = { BridgeService.instance?.retry() ?: show("AutoBridge isn't running yet") })
+        panel.covered = { settingsPanel.visibility == View.VISIBLE }
+        settingsPanel.onClosed = { panel.uncovered() }
+        // Sierra: the EQ stops at the truck bar's top, so the bar stays live under it (the settings page still covers it).
+        settingsPanel.onEq = { open ->
+            (settingsPanel.layoutParams as FrameLayout.LayoutParams).bottomMargin = if (open && truckBar.visibility == View.VISIBLE) truckBar.height else 0
+            settingsPanel.requestLayout()
         }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(panel, FrameLayout.LayoutParams(-1, -1))
+            dot = SettingsDot(context, if (Settings.silverado(context)) TruckDialog.dialogScale(context) else TruckDialog.scale(context), onOpen = { settingsPanel.open() }, onHold = { settingsPanel.openEq() })
+            addView(dot)
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-                Settings(context).apply { viewW = r - l; viewH = b - t }  // used for the next session
+                if (settled()) Settings(context).apply { viewW = r - l; viewH = b - t; edgeLaidOut = true }  // used for the next session
                 fitSurface()
             }
         }
@@ -91,32 +92,49 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 addView(truckBar)
             })
             addView(settingsPanel, FrameLayout.LayoutParams(-1, -1))
+            addView(weatherCard, FrameLayout.LayoutParams(-1, -1))  // over everything, the truck bar too
         })
         root.setOnTouchListener(::onTouch)
+        if (Settings.silverado(this)) useCurvedEdge()
         askPermissionsThenStart()
     }
 
     override fun onResume() {
         super.onResume()
-        BridgeService.onStatus = { show(it) }
-        BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it) }
+        BridgeService.onStatus = { panel.status(it) }
+        BridgeService.onTruck = { truckBar.show(it); settingsPanel.showTruck(it); weatherCard.truck(it) }
         BridgeService.capture = ::screenshot
-        BridgeService.onMoving = { moving -> if (moving) wifiDialog?.dismiss() }
+        BridgeService.onMoving = { moving -> if (moving) { wifiDialog?.dismiss(); WhatsNew.hide() } else whatsNew(); settingsPanel.movingChanged(); dot.moving() }
         truckBar.show(BridgeService.latestTruck)
+        dot.moving()
         BridgeService.instance?.fullForeground()
         ClusterNav.resumed(this)
-        BridgeService.onVideoActive = { active -> panel.visibility = if (active) View.GONE else View.VISIBLE; if (!active) applyBar(); fitSurface(); settingsPanel.refresh() }
-        show(BridgeService.status)
-        if (Settings(this).wifi() == null) show("Waiting for Wi-Fi details: open AutoBridge Phone on the truck hotspot, or set them in Wi-Fi settings.")
+        BridgeService.onVideoActive = { active ->
+            panel.ready(active)
+            whatsNew()  // a connect or disconnect while parked: still shown, over Android Auto too
+            // A moment to see Android Auto's badge turn blue and the truck's lights come on, then the picture.
+            if (active) panel.postDelayed({ if (BridgeService.instance?.video != null) panel.visibility = View.GONE }, 800)
+            else { panel.visibility = View.VISIBLE; applyBar() }
+            fitSurface(); settingsPanel.refresh(); showDot()
+        }
+        panel.status(BridgeService.status)
+        panel.ready(BridgeService.instance?.video != null)
+        panel.recheck()  // no hotspot details: the start screen says so on its Wi-Fi step
         panel.visibility = if (BridgeService.instance?.video != null) View.GONE else View.VISIBLE
         if (BridgeService.instance?.video == null) applyBar()
+        showDot()
         applyStatusBar()
         fitSurface()  // a session may have started while this screen was paused (its callbacks were off)
-        status.postDelayed(blink, 500)
+        settingsPanel.shown(true)
+        resumed = true
+        root.requestLayout()  // measure again now that the bars are as set
+        whatsNew()  // once after an update, in Park
     }
 
     override fun onPause() {
-        status.removeCallbacks(blink)
+        resumed = false
+        settingsPanel.shown(false)
+        WhatsNew.hide()
         BridgeService.onStatus = null
         BridgeService.onTruck = null
         BridgeService.capture = null
@@ -124,6 +142,43 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         ClusterNav.paused(this)
         BridgeService.onVideoActive = null
         super.onPause()
+    }
+
+    private var resumed = false
+
+    /** What's new, a second later (a connect briefly ends the old session first), never over Settings or Weather. */
+    private fun whatsNew() = root.postDelayed({
+        if (resumed && settingsPanel.visibility != View.VISIBLE && weatherCard.visibility != View.VISIBLE) WhatsNew.maybeShow(this)
+    }, 1000)
+
+    /**
+     * The Silverado EV declares its curved right edge (285 px, full height) a display cutout, so Android kept AutoBridge
+     * out of it and it stayed black while GM's CarPlay fills it. Android Auto gets that strip; the top bar keeps clear as
+     * before (status bar or cutout, whichever is taller), and the settings pages stay off the curve.
+     */
+    private fun useCurvedEdge() {
+        if (Build.VERSION.SDK_INT < 30) return
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        window.setDecorFitsSystemWindows(false)
+        screen.setOnApplyWindowInsetsListener { v, ins ->
+            val keep = ins.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+            v.setPadding(keep.left, keep.top, 0, keep.bottom)
+            (settingsPanel.layoutParams as FrameLayout.LayoutParams).rightMargin = keep.right
+            settingsPanel.requestLayout()
+            ins
+        }
+    }
+
+    /**
+     * True when the screen is laid out the way the settings say: on screen, full window, status bar and truck bar as
+     * set. Only then is root's size Android Auto's real area; in between (opening, the bar being hidden, a swipe
+     * showing the status bar) it is a passing size that would give the phone the wrong layout.
+     */
+    private fun settled(): Boolean {
+        if (!resumed || isInMultiWindowMode) return false
+        val s = Settings(this)
+        val statusShown = root.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.statusBars()) ?: return false
+        return statusShown == s.statusBarShown && (truckBar.visibility == View.VISIBLE) == s.barEnabled
     }
 
     /** Shows or hides the truck's status bar per the setting (a swipe from the top still shows it for a moment). */
@@ -137,7 +192,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     /** Shows or hides the bar per the setting; only between connections, so Android Auto's shape stays right. */
-    private fun applyBar() { truckBar.visibility = if (Settings(this).barEnabled) View.VISIBLE else View.GONE }
+    private fun applyBar() { truckBar.visibility = if (Settings(this).barEnabled) View.VISIBLE else View.GONE; showDot() }
+
+    /** Whenever Android Auto is on screen, whatever the bars: settings are one tap away without a restart. */
+    private fun showDot() { dot.visibility = if (BridgeService.instance?.video != null) View.VISIBLE else View.GONE }
 
     /** A setting changed Android Auto's shape. It only measures the screen when it connects, so with a phone
      *  connected, close and reopen AutoBridge to reconnect at the new size; otherwise just apply it. */
@@ -146,16 +204,19 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         Restart.now(this)
     }
 
-    /** Exit in settings: stop the phone connection and close every AutoBridge screen (the cluster helper too). */
+    /** Force close in settings: stop the phone connection and close every AutoBridge screen (the cluster helper too). */
     private fun exitApp() {
-        stopService(Intent(this, BridgeService::class.java))
-        getSystemService(android.app.ActivityManager::class.java).appTasks.forEach { runCatching { it.finishAndRemoveTask() } }
+        android.util.Log.i(TAG, "Force close: the owner tapped Force close in Settings")
+        window.decorView.postDelayed({  // a moment for the log capture to save that line
+            stopService(Intent(this, BridgeService::class.java))
+            getSystemService(android.app.ActivityManager::class.java).appTasks.forEach { runCatching { it.finishAndRemoveTask() } }
+        }, 300)
     }
 
     override fun onDestroy() { wifiDialog?.dismiss(); super.onDestroy() }  // no leaked window when the app closes
 
     @Deprecated("Back gesture; this app has no AndroidX")
-    override fun onBackPressed() { if (!settingsPanel.close()) super.onBackPressed() }
+    override fun onBackPressed() { if (!weatherCard.close() && !settingsPanel.close()) super.onBackPressed() }
 
     /**
      * The whole screen as a PNG: whatever is showing (Android Auto, the truck bar, settings, EQ). The video is
@@ -163,6 +224,35 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
      * video is copied separately and laid in underneath, showing only where nothing covers it.
      */
     private fun screenshot(done: (ByteArray?) -> Unit) {
+        // The whole truck screen when the owner has allowed it (asked once per run), else AutoBridge's own picture.
+        if (ScreenCapture.ready) return ScreenCapture.grab { b -> if (b != null) png(b, done) else ownScreenshot(done) }
+        // The consent box would pop up over the driver's screen: only ask in Park, and use AutoBridge's own picture meanwhile.
+        if (ScreenCapture.declined || BridgeService.instance?.moving != false) return ownScreenshot(done)
+        pendingShot = done
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(), CAPTURE) }
+            .onFailure { Log.w(TAG, "no screen capture on this truck", it); ScreenCapture.declined = true; pendingShot = null; ownScreenshot(done) }
+    }
+
+    private var pendingShot: ((ByteArray?) -> Unit)? = null
+
+    @Deprecated("Activity result API; this app has no AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != CAPTURE) return
+        val done = pendingShot ?: return; pendingShot = null
+        val service = BridgeService.instance
+        if (resultCode != RESULT_OK || data == null || service == null) { ScreenCapture.declined = true; Log.i(TAG, "full-screen capture not allowed: AutoBridge-only screenshots"); return ownScreenshot(done) }
+        service.projecting = true; service.fullForeground()  // Android 14: the service must be a mediaProjection one first
+        if (!ScreenCapture.start(this, resultCode, data)) { service.projecting = false; service.fullForeground(); return ownScreenshot(done) }
+        // Let the consent box leave the screen before the shot.
+        window.decorView.postDelayed({ ScreenCapture.grab { b -> if (b != null) png(b, done) else ownScreenshot(done) } }, 700)
+    }
+
+    private fun png(b: Bitmap, done: (ByteArray?) -> Unit) =
+        kotlin.concurrent.thread(name = "ab-shot-png") { done(ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()) }
+
+    private fun ownScreenshot(done: (ByteArray?) -> Unit) {
         if (screen.width == 0) return done(null)
         val shot = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
         val c = Canvas(shot)
@@ -178,7 +268,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 c.drawBitmap(it, (at[0] - origin[0]).toFloat(), (at[1] - origin[1]).toFloat(), under)
             }
             c.drawColor(Color.BLACK, android.graphics.PorterDuff.Mode.DST_OVER)
-            done(ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray())
+            // A full-screen PNG takes a few hundred ms: not on the UI thread, where touches would stall.
+            kotlin.concurrent.thread(name = "ab-shot-png") { done(ByteArrayOutputStream().also { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()) }
         }
         if (BridgeService.instance?.video == null || !surface.holder.surface.isValid || surface.width == 0) return finish(null)
         val video = Bitmap.createBitmap(surface.width, surface.height, Bitmap.Config.ARGB_8888)
@@ -237,7 +328,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         // Typing isn't allowed while driving; unknown driving state counts as driving.
         if (BridgeService.instance?.moving != false) return show("Park the truck to edit the hotspot details.")
         val s = Settings(this)
-        val k = resources.displayMetrics.widthPixels / 2012f
+        val k = TruckDialog.dialogScale(this)
         fun px(v: Int) = (v * k).roundToInt()
         fun field(value: String) = EditText(this).apply {
             setText(value); setTextSize(TypedValue.COMPLEX_UNIT_PX, 58 * k); setTextColor(WHITE)
@@ -336,6 +427,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            // One this car's Android doesn't have can never be granted: asking would open the dialog at every start.
+            .filter { runCatching { packageManager.getPermissionInfo(it, 0) }.isSuccess }
         if (wanted.isEmpty()) startService() else requestPermissions(wanted.toTypedArray(), 1)
     }
 

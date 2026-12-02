@@ -3,6 +3,172 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.27 (December 1, 2026, truck app and phone app)
+Update both apps: the truck app from the Play Store test, and AutoBridge Phone 0.8.27 from the link above. Settings says whether the two are the right pair.
+- In line with the Dev AutoBridge test builds (0.8.40-0.8.57-dev, tested in the truck).
+- One music at a time: when the truck's radio or its own music takes the speakers, Android Auto goes quiet and the phone's song pauses; a chime only quiets it for a moment.
+- Weather card: the next 5 hours with the sky, on a map around you (Sierra: hold P in Park).
+- Trip efficiency comes from the battery the truck really used, like GM's Current Trip.
+- Hotspot details stay put: until the pairing code is typed on the phone, Test no longer changes saved hotspot details.
+- New pairing codes are 16 letters; a 12-letter code you already have keeps working.
+- Logs go to the phone only encrypted with the pairing code, and no longer mention your route.
+- Sierra: a lamp that's off shows no bar; music wins over charging on the driver card; the truck bar explains its taps to TalkBack.
+- The phone app sends its version inside its signed Wi-Fi answer, and a truck on 0.8.26 still sees it.
+
+## 0.8.26 (December 1, 2026, truck app and phone app)
+Update both apps: the truck app from the Play Store test, and AutoBridge Phone from the link above.
+- Settings shows the truck app's and the phone app's versions with their release dates, and says when the phone app needs updating to match.
+- What's New: now also shows over Android Auto when you're parked, and includes the update before this one if you missed it. Got it sits next to the title.
+- New pairing code: a New code button under the pairing code (Park only, asks first). A lost or sold phone that knew the old code is locked out; type the new code into AutoBridge Phone.
+- While driving, the floating button opens only the equalizer presets on every truck. Settings opens in Park.
+- Force Close asks before closing Android Auto. Messages from Settings buttons now show on the Settings page.
+- Silverado and Vistiq: bigger text and floating button in Settings, and the dialogs in GM's look. Sierra: the pairing code is easier to hold, and the chosen EQ preset keeps a bright outline.
+- Connection fixes: the truck no longer hangs up Bluetooth when the hotspot isn't ready yet; one picture error can no longer slowly freeze the video; after a crash the screen comes back at the next connection; the end-of-drive log is kept for the next connection in more cases. Your destination is left out of logs until the pairing code is typed into the phone app.
+- Phone app: another app on the phone can't take over the waiting Android Auto connection; a slow device on the hotspot can't block the truck's handshake; logs are only taken on the truck's hotspot; a failed log save no longer stops the relay; bigger buttons.
+
+## 0.8.25 (December 1, 2026, truck app only)
+- What's new screen: once after each update, AutoBridge shows what changed, in your truck's own look and only what applies to it. It shows in Park on the start screen, and Got it closes it until the next update.
+- Silverado EV: Android Auto now fills the curved strip on the right of the screen, which used to stay black (the truck marks it as a screen cutout).
+- The log from the end of a drive used to miss the phone (it had already left the truck's hotspot). It now waits and goes to the phone at the next connection.
+
+## 0.8.24 (December 1, 2026, truck app only)
+The Sierra equalizer from the test builds:
+- Crossover: each tap cuts the bass below 40, 50, 60, 80, 100 or 120 Hz, then off; press and hold turns it straight off. A dashed red line marks the cut on the bands.
+- Mono bass: the bass below 150 Hz is the same on left and right; above that stays stereo.
+- Even volume (off by default): slowly evens out loud and quiet songs (at most 10 dB down, 6 dB up) and never boosts silence.
+- Louder: the automatic cut that stops boosts from clipping takes only half the boost and leaves out bass the crossover already removes.
+- New layout: Android Auto first in the top row (nearest the driver), Custom 1-3 before the presets. The chosen preset or Custom shows a row of small lights on top that pulse with the music; Android Auto's red lamp is on while it's connected.
+- Saving a Custom: hold it 1.2 s while its top lights fill; they blink when saved.
+- Black-film look: the lamps and outlines on the EQ page are dulled (half bright, no glow).
+- While driving: the floating gear turns into the EQ icon and opens just the equalizer. Presets, Custom 1-3 and Android Auto work; everything else waits until you park, and Settings opens only in Park.
+- White text is a little dimmer on the Sierra (it glowed on the truck's screen). The Silverado and Cadillac are unchanged.
+
+## 0.8.23 (November 30, 2026, truck app only)
+- Start screen: the times in the status lines start over when the phone reconnects, and TalkBack reads the current step or the problem. The error title follows one rule everywhere ("Truck hotspot not set", "Android Auto disconnected"). The Silverado's status lines use GM's navy greys.
+- Silverado EV: the hotspot and Forget dialogs keep finger-sized buttons on the short screen. Settings hint text is easier to read.
+- The Wi-Fi check gives up after 5 seconds instead of hanging on a slow device.
+- Weather: the log no longer records your location, and it looks for a location again after 30 seconds instead of 5 minutes.
+- Less work while driving: the truck bar, battery card and driver card skip updates that change nothing, the battery sweep reuses its gradient, and the truck readings skip formatting values they won't show.
+
+## 0.8.22 (November 30, 2026, truck app only)
+- Cadillac Vistiq (and other Cadillac EVs): the same treatment as the Silverado EV. Settings and the Equalizer in GM's look, sized to fit the screen with nothing to scroll, the name VISTIQ at the top of Settings, the wide start screen, and no truck bar. The Sierra is unchanged.
+- Silverado EV: new start screen in GM's Chevrolet look. One wide box near the top with "Waiting for your phone" and Settings inside it, the phone and the truck on a dotted line that lights blue, the step card rolling on the line, and the status lines underneath. Nothing sits near the bottom edge. The line under the box now changes with the card, not before it. The Sierra's start screen is unchanged.
+- Nightly audit fixes: the Wi-Fi check reads at most 1 KB from each answer (a device on the hotspot could crash the truck app with endless data); the driver card stops searching every app once a second when the truck has no copy of the playing app; the driver card's song wave redraws 30 times a second instead of 60.
+
+## 0.8.21 (November 29, 2026, truck app only)
+- Driver map card: on a phone call, the caller's name (and photo when the phone sends one) and how long you've been talking take the music's place; "Incoming call" while it rings.
+- Driver map card: before anything has played, the next 5 days' weather (from Open-Meteo, using the truck's location rounded to about 10 km).
+- Driver map card: this trip's efficiency in mi/kWh, like GM's Current Trip.
+- The caller's name comes over a phone-call channel that only opens with the Driver map on (Sierra), so the Silverado EV's connection is exactly as in 0.8.20.
+- The log now records the truck screen's shape (cutout, rounded corners, window edges) once per run, to work out the black curved corner on the Silverado EV's screen.
+
+## 0.8.20 (November 28, 2026, truck app only)
+- New **Driver map** tile in Settings, Display (Sierra page, off by default): Android Auto's map on the driver display, to the right of GM's speed block, with Android Auto's car, route and turn card kept clear of GM's gauges. It replaces GM's turn arrows there. After turning it on, restart the truck's screen once while parked (hold End Call about 30 s). It keeps working when you switch GM's driver display pages.
+- Driver map card, top left above GM's speed block, in GM's font: the time and battery %, now playing (the app's icon, song on one line, a rolling progress squiggle) or, while charging, the power and time to the limit; on a route, this trip's miles and the battery % you'll arrive with.
+- Truck bar: GM's font, GM's power meter (battery and regen icons, zero a quarter of the way in), the speed inside the gear ring, no outlines, one red everywhere, range rounded down like GM's own display.
+- Truck bar (Sierra): range now sits in a gauge like the gear ring (filled to the battery's charge, range in the middle, the battery's kWh under it); tap it to bring the driver map back after switching GM's driver display pages. A trip gauge takes the charge door's place (mi/kWh on a 0-4 ring, kWh used, the trip's miles); the charge door comes back while it's open or the truck charges. While driving, the power meter is a row of bars (red right for power, green left for regen) with zero marked by a taller white bar.
+- Trip (truck bar and driver map card): a new trip starts only when the truck leaves Park after more than 10 minutes in it, and it's saved, so AutoBridge restarting or a phone reconnecting mid-drive keeps it.
+- Screenshots: while the driver map is up, a second picture of the driver display is saved next to the usual one (...-driver.png), even when AutoBridge isn't on the main screen.
+- The pairing code shows as dots on Settings; press and hold it in Park to see it.
+- Start screen: says "Truck hotspot not set" (with what to do) when the truck has no hotspot details, instead of waiting on Bluetooth; a repeated status line shows once; draws far less often, and not at all under Settings or the Equalizer.
+- Silverado EV: the truck bar is always off; the Android Auto size is read aloud after a change.
+- Equalizer (Sierra): each column has a thin peak line that jumps to its loudest point, holds 1.5 s, then drifts down. A new button next to EQ On picks the lights' colours: Classic (green, yellow, red), Rainbow (bass red to treble violet), Red or Ice; it's remembered. Classic now has 3 red lights at the top (10 green, 5 yellow, 3 red), and the truck bar stays showing under the Equalizer. Silverado unchanged.
+- One shared copy of the pairing code check for the truck and phone apps (no change for the phone app; 0.8.9 still works).
+
+## 0.8.19 (November 28, 2026, truck app only)
+- Silverado EV: new Settings page and Equalizer in GM's Chevrolet look (navy screen, white line icons with labels, a blue dash under whatever is on). Everything fits on one screen: setup on the left (Check Wi-Fi, Edit, Forget, pairing code), everything else on the right. No battery card and no truck bar on the Silverado.
+- Sierra EV: unchanged.
+
+## 0.8.18 (November 28, 2026, truck app only)
+- Silverado EV: Settings says SILVERADO EV (the Sierra picture is hidden until there's a Silverado one). Sierra trucks still show the Sierra and its name.
+- The hotspot Edit box and other pop-ups fit a wide, short screen, so the BSSID field and Save are no longer cut off.
+
+## 0.8.17 (November 28, 2026, truck app only)
+- Wide screens (Silverado EV): the truck bar starts off, since GM's own bar already sits at the bottom, so Android Auto gets the whole area above it. You can still turn it on in Settings.
+- Settings shrinks to fit a wide, short screen, so the whole page shows.
+
+## 0.8.16 (November 28, 2026, truck app only)
+- Settings: the left side (hotspot Edit, pairing code, version) now scrolls, so nothing is cut off on shorter screens like the Silverado EV's.
+
+## 0.8.15 (November 27, 2026, truck app only)
+- Equalizer: the level lights are softer while the EQ is on (the brightness they used to have when it was off), and dimmer still when it's off.
+
+## 0.8.14 (November 27, 2026, truck app only)
+- New start screen while Android Auto comes up, in the truck's style: your phone and the truck on a dotted line that turns red as the connection builds, and one step card that rolls from Bluetooth to Wi-Fi, Phone app, Android Auto, then Android Auto's badge, which turns blue (and the truck's lights come on) when the picture arrives. The latest status lines roll underneath with their timings. If a step fails, its card turns red and a panel says what went wrong, with Retry and Send log. Replaces the Linux-style text.
+- Equalizer: while driving, the greyed-out pencil button no longer reacts at all when pressed (no press bounce, no sound).
+
+## 0.8.13 (November 27, 2026, truck app only)
+- Equalizer faders redesigned ("Ribbed"): about 15% smaller, truly black caps with fine vertical ribs that catch the light only at their tops, and a short dull red slit in the middle instead of the bright lamp.
+
+## 0.8.12 (November 27, 2026, truck app only)
+- Equalizer faders: the caps are true black, and the red lamp is dimmer, like smoked glass with a small glow in the middle (closer to the chosen design).
+
+## 0.8.11 (November 27, 2026, truck app only)
+- Equalizer: each band's knob is now a slim black fader cap with a smoked-red lamp, and the line joining the bands is gone. The Equalizer icon (settings page and the equalizer's top row) has matching fader caps. Everything works as before: drag, presets, Custom 1-3, the pencil, hidden while driving.
+
+## 0.8.10 (November 27, 2026, truck app only)
+- Truck app: hiding Android Auto's Signal or Battery icon no longer breaks Android Auto's layout (in 0.8.9 the picture shifted left and the app dock disappeared). Back to the 0.8.8 way: the clock hides; on some phones, like the Galaxy Z Fold8, the signal and battery icons stay.
+
+## 0.8.9 (November 27, 2026)
+- Equalizer: while driving, the drag knobs, the curve and the dB numbers hide, leaving the lights. A new pencil button (between the EQ switch and Android Auto) hides them in Park too; tap it again to bring them back. The EQ switch and the Android Auto button on that page are now icons, like the settings page.
+- Android Auto icons: hiding the phone's signal and battery now also uses the newer way Android Auto asks for it (the head unit lists the icons it draws itself), since newer Android Auto versions ignore the old switch. The clock already worked.
+- Two phones on the hotspot: only the phone whose Android Auto the truck started over Bluetooth answers the truck, so the truck no longer connects to a passenger's phone that also runs AutoBridge Phone. Update both apps.
+
+## 0.8.8 (November 27, 2026)
+- **Update both apps.** New pairing code: the truck shows a 12-letter code in Settings (under Sound). Type it once into AutoBridge Phone (Pairing code). From then on the phone and truck recognize each other by the code, not the hotspot password that everyone on the hotspot knows, so another device on the hotspot can't pose as either one. Until the code is typed, the hotspot password works as before.
+- With the code typed in: logs and screenshots travel encrypted over the hotspot, and Settings > Test only trusts hotspot details from your phone.
+- Phone app: a connection to the Android Auto port that waits more than a minute for the truck is dropped, so a stray app can't sit waiting there.
+- Only the truck's own apps (media card, source switcher) can control AutoBridge's music.
+- Full-screen screenshots: the screen capture ends 10 minutes after the last screenshot, so Android's "screen is being shared" icon doesn't stay up all drive. The next screenshot in Park asks again.
+- Settings: Test, Edit, Forget and Force close are as tall as the other buttons, easier to hit. The Voice line reads "Truck assistant" or "Google, through the phone" instead of being cut off. The truck picture is a little smaller and the repeated Android Auto status line is gone, so the card's bottom lines show in full.
+- The charge-port glow in the truck bar breathes at 8 frames a second instead of 16, half the work over a long charge.
+- From last night's audit: the mic and GPS no longer risk stopping after a screenshot session ends; the equalizer redraws 4 times a second instead of 30 while no music plays; the settings page doesn't animate under the open equalizer; the start-after-reboot part listens only to Android; and the screen-capture question never pops up while driving.
+- On a GMC, AutoBridge now uses the truck's own font (GM's GMSUIGMCGlobal, read from the truck; Montserrat elsewhere). The log says which font files it used.
+- Screenshots can take the whole truck screen, status bar and climate bar included: the first screenshot asks on the truck to allow screen capture (tap Start, once per run). Tap Cancel, or a truck that doesn't allow it, and screenshots stay AutoBridge-only as before.
+- Equalizer Custom 1-3: an empty slot is Flat, and tapping it no longer copies the current curve into it (that's how one save could look like it landed in all three). Saving is press and hold only, and now says so: a buzz, a short chime and the slot's light blinking.
+- Phone app: when the truck's log or screenshot is saved, you hear a chime (log) or a camera shutter (screenshot) and feel a double buzz, instead of an "Asked the truck" message. A message only shows if the truck isn't connected.
+- Phone app: the Refresh button no longer gets cut off against the hotspot box under it.
+- Press and hold the floating gear to go straight to the equalizer (a tap still opens settings, a drag still moves it).
+- Truck bar: the speed shows only out of Park, and the charge port only while it's open, plugged in or charging. When they're hidden, the regen/power meter stretches into their space. (Tapping the port, the hidden shortcut to settings, works whenever it shows; the floating gear always does.)
+- The settings gear over Android Auto: no more dark circle behind it, and the owner's gear: a thin light-grey outline with eight tapered teeth and a large round centre (with a soft shadow so it still shows over a light map). It starts lower, in the middle of Android Auto's bottom bar.
+
+## 0.8.7 (November 26, 2026)
+- The settings gear over Android Auto now starts in the empty part of Android Auto's bottom bar (between the mic and the app icons) instead of over Android Auto's own buttons in the top-right corner. Drag it anywhere; it stays there.
+- Android Auto size: the layout named under the size now matches what the truck shows ("Map on top, two cards" where it used to say "Map and one card").
+- Android Auto now sees the truck as a GMC Sierra EV Denali (GM reports only its code, BT1CG).
+- Phone app: its button lights match the truck's: thinner, a little dimmer, fading at both ends.
+- New font: Montserrat, the closest free match to the truck's own wide, round climate-bar font, on the settings, equalizer and dialogs (the truck bar under Android Auto is unchanged). A few labels got shorter to fit: Voice, To the phone, Lit: shown.
+- The log now records the Android Auto size and hidden icons, and lists the fonts installed on the truck.
+- Send log now sends everything the truck has saved (up to about 4 MB, several days of drives) instead of only the newest 10,000 lines, with the newest app start at the top and the oldest at the bottom.
+
+## 0.8.6 (November 26, 2026, truck app only)
+- Settings: Display moved up against the battery card, with a bigger heading. Truck bar, Status bar and HD picture are now one "Screen" row of three buttons, like the Android Auto size row.
+- Settings: the truck hotspot moved into the truck card under the phone name, as a quiet set-once setting (name, address, then small Test, Edit and Forget buttons), so the address isn't cut off any more.
+- Exit is now "Force close", next to the hotspot buttons. Each force close is written to the log, so a log shows it was done on purpose.
+- The Android Auto button shows a round Android Auto badge: blue while it runs, grey when not.
+- Button lights are thinner, a little dimmer, and fade at both ends like a curved lens.
+- Battery card: while not charging, power never drops below 1 kW (the truck reports whole kW, so under 1 kW read as 0 and the box disappeared).
+
+## 0.8.5 (November 26, 2026)
+- Fixed: the battery card on the settings page lost its bottom edge when the truck wasn't charging.
+- Equalizer: Truck, Vocal and Highway presets removed. Three saved curves (Custom 1, 2, 3) at the end of the presets, like the truck's radio favorites: tap to load, press and hold to save the curve you have now. An empty one saves on the first tap.
+- Equalizer lights now hit on the beat: they wait for the speakers instead of showing the music about a second early.
+- Phone app: on home or work Wi-Fi it says "Not on the truck's hotspot" instead of asking for a password in amber.
+- Security: the truck and the phone app now check each other before Android Auto starts. Each proves it knows the hotspot password, so another device on the hotspot can't pose as the phone (to hear the cabin mic or see the truck's location) or as the truck (to see your phone's screen). Update both apps together: 0.8.1 won't connect to a 0.8.0 phone app or truck app. The phone app needs the hotspot password saved (Password).
+- A see-through gear sits over Android Auto: tap it for AutoBridge's settings without restarting; drag it anywhere and it stays there.
+- Settings › Display › Android Auto size: Auto (the truck's own density) or − / + to make Android Auto show more or bigger. Kept separately for each truck bar / status bar combination, with the layout it should give shown under it.
+- Settings › Display › Android Auto icons: show or hide Android Auto's clock, signal and battery. All shown by default.
+- Android Auto now sees the truck's own make, model and year instead of "AutoBridge AAOS 2025".
+- Android Auto keeps the same layout for the same settings. With the status bar hidden it sometimes came up with the map beside the cards instead of on top, until a restart: AutoBridge had measured the screen mid-change (the status bar still showing). It now remembers the size for each truck bar / status bar combination, measured only once the screen has settled.
+- Charging: the charge-port glow and battery sweep no longer pile up into a full-speed redraw; AutoBridge's screen work while idle is less than half what it was.
+- Fixed: leaving AutoBridge's screen while the picture was starting could crash the app and drop Android Auto. A decoder error now restarts the picture instead of freezing it, and the "use 1080p next time" fallback only kicks in when H.265 really showed nothing.
+- Fixed: after one failed start, the microphone (Google Assistant) stayed silent until the phone reconnected.
+- Smoother: album art no longer stalls sound and picture at song changes; disconnecting no longer freezes the screen for 200 ms; the phone's Screenshot button no longer freezes touches; switching an EQ preset no longer clicks.
+- Truck GPS is used only while Android Auto runs. A new truck with no phone app looks for it less often over time (up to every 2 minutes). The EQ lights stop measuring when AutoBridge leaves the screen.
+- AutoBridge no longer opens the permission screen at every start on cars that lack some of the newer car permissions.
+- Hotspot passwords are no longer copied into Android's cloud backup (both apps).
+- Fixed: AutoBridge no longer crashes at truck start or after an update when its Bluetooth permission hasn't been granted yet.
+
 ## 0.8.0
 - New look on both apps: black buttons with white text, a red light inside each button that shows what's on, and a spring when pressed. No more blue anywhere; the waiting screen is black.
 - Truck bar: grey outline like every other card, all text white; only the power (kW) is coloured, green charging, red driving.

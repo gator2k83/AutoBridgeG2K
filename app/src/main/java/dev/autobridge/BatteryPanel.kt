@@ -7,7 +7,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
 import java.time.LocalTime
@@ -48,7 +47,7 @@ object BatteryInfo {
         return Info(
             percent = pct, fill = (pct ?: 0) / 100f, limit = limit,
             energy = if (t.batteryWh != null) "${(t.batteryWh / 1000).roundToInt()}" + (t.capacityWh?.let { " of ${(it / 1000).roundToInt()}" } ?: "") + " kWh" else NONE,
-            range = t.rangeM?.let { "${(if (miles) it / 1609.344f else it / 1000).roundToInt()}" } ?: NONE,
+            range = t.rangeM?.let { "${(if (miles) it / 1609.344f else it / 1000).toInt()}" } ?: NONE,  // rounded down, like GM's own display
             rangeUnit = if (miles) "mi" else "km", state = state,
             power = kw?.let { "${BarText.number(it)} kW" } ?: NONE,
             timeLabel = limitText?.let { "TIME TO $it" } ?: "TIME LEFT",
@@ -58,7 +57,8 @@ object BatteryInfo {
             toAddLabel = limitText?.let { "TO $it" } ?: "TO LIMIT",
             toAdd = toAddWh?.let { if (it > 500) "${(it / 1000).roundToInt()} kWh" else "At limit" } ?: NONE,
             current = t.currentA?.let { "${it.roundToInt()} A" } ?: NONE,
-            powerOut = t.rateMw?.let { it / 1_000_000f }?.takeIf { !t.charging && it > 0f }?.let { "${BarText.number(it)} kW" } ?: NONE,
+            // The truck reports whole kW, so a running truck reads 0 below 1 kW: show 1, never an empty cell.
+            powerOut = t.rateMw?.let { it / 1_000_000f }?.takeIf { !t.charging && it >= 0f }?.let { "${BarText.number(it.coerceAtLeast(1f))} kW" } ?: NONE,
         )
     }
 }
@@ -68,11 +68,19 @@ object BatteryInfo {
  * charge limit and (while charging) a moving sweep, then six charging details underneath.
  */
 class BatteryPanel(c: Context, private val k: Float) : View(c) {
+    private val tick = Runnable { invalidate() }
+    // Gradients made once (the sweep moves by its matrix), not 25 times a second while charging.
+    private val sweep = LinearGradient(-120f, 0f, 40f, 0f, intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+    private val sweepAt = android.graphics.Matrix()
+    private var fillShader: Shader? = null
+    private var fillKey: Pair<Float, Int>? = null
     private var info = BatteryInfo.of(Truck(), true, LocalTime.now())
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun show(t: Truck) {
-        info = BatteryInfo.of(t, Truck.localeMiles(), LocalTime.now())
+        val next = BatteryInfo.of(t, Truck.localeMiles(), LocalTime.now())
+        if (next == info) return  // the truck repeats itself: nothing to lay out or redraw
+        info = next
         contentDescription = "Battery ${info.percent ?: "unknown"} percent, ${info.state.label.lowercase()}, range ${info.range} ${info.rangeUnit}"
         if (height != (height() * k).roundToInt()) requestLayout()  // one row of details when not charging, two while charging
         invalidate()
@@ -91,7 +99,7 @@ class BatteryPanel(c: Context, private val k: Float) : View(c) {
         c.save(); c.scale(k, k)
         val w = width / k
         // card
-        val card = Path().apply { moveTo(1f, 1f); lineTo(w - 30f, 1f); lineTo(w - 1f, 30f); lineTo(w - 1f, H - 1f); lineTo(1f, H - 1f); close() }
+        val card = Path().apply { moveTo(1f, 1f); lineTo(w - 30f, 1f); lineTo(w - 1f, 30f); lineTo(w - 1f, height() - 1f); lineTo(1f, height() - 1f); close() }
         fill(BLACK); c.drawPath(card, p); line(OUTLINE, 2f); c.drawPath(card, p)
         // state pill
         val pill = i.state.label
@@ -119,14 +127,15 @@ class BatteryPanel(c: Context, private val k: Float) : View(c) {
         }
         if (i.fill > 0f) {
             fill(BLACK)  // opaque: a paint's alpha also fades its gradient
-            p.shader = LinearGradient(il, 0f, fx, 0f, (accent and 0xFFFFFF) or 0x99000000.toInt(), accent, Shader.TileMode.CLAMP)
+            p.shader = fillShader.takeIf { fillKey == fx to accent } ?: LinearGradient(il, 0f, fx, 0f, (accent and 0xFFFFFF) or 0x99000000.toInt(), accent, Shader.TileMode.CLAMP)
+                .also { fillShader = it; fillKey = fx to accent }
             c.drawRect(il, it, fx, ib, p); p.shader = null
             if (charging) {  // a bright sweep runs through the charge
                 val phase = (SystemClock.uptimeMillis() % 2200L) / 2200f
                 val sx = il + (fx - il) * phase
-                fill(BLACK); p.shader = LinearGradient(sx - 120f, 0f, sx + 40f, 0f, intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+                fill(BLACK); sweepAt.setTranslate(sx, 0f); sweep.setLocalMatrix(sweepAt); p.shader = sweep
                 c.save(); c.clipRect(il, it, fx, ib); c.drawRect(sx - 120f, it, sx + 40f, ib, p); c.restore(); p.shader = null
-                postInvalidateDelayed(40)
+                removeCallbacks(tick); postDelayed(tick, 40)  // one pending redraw: any other redraw would start another chain
             }
         }
         line(BLACK, 4f); for (n in 1 until 20) { val x = il + (ir - il) * n / 20f; c.drawLine(x, it, x, ib, p) }  // cells
@@ -164,15 +173,13 @@ class BatteryPanel(c: Context, private val k: Float) : View(c) {
     private fun line(color: Int, w: Float) { p.style = Paint.Style.STROKE; p.color = color; p.strokeWidth = w; p.shader = null }
     private fun text(size: Float, bold: Boolean, color: Int = WHITE) {
         fill(color); p.textSize = size; p.textAlign = Paint.Align.LEFT
-        p.typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        p.typeface = Fonts.of(context, if (bold) Fonts.MEDIUM else Fonts.REGULAR)
     }
 
     private companion object {
         const val H = 610f
-        const val GREEN = 0xFF81C995.toInt()
         const val MINT = GREEN  // one green everywhere (was a separate mint that clashed with the truck bar)
-        const val AMBER = 0xFFF2BD64.toInt()
-        const val LOW = 0xFFFF857D.toInt()
+        const val LOW = LampDrawable.LAMP_ON  // the truck bar's low-battery red, so both say the same at 15%
         const val RED = 0xFFF28B82.toInt()
     }
 }

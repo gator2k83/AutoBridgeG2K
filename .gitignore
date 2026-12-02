@@ -9,3 +9,7 @@ native/build-deps.log
 .DS_Store
 build*.log
 local-builds/
+truck-logs/
+TODO.md
+audits/
+.kotlin/

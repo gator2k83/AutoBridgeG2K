@@ -70,7 +70,7 @@ object Display {
     }
 
     /** Margins so the phone draws in the screen's shape; density keeps the phone's UI the same size at every tier. */
-    private fun sized(res: Int, w: Int, h: Int, viewW: Int, viewH: Int, densityDpi: Int): VideoConfig {
+    fun sized(res: Int, w: Int, h: Int, viewW: Int, viewH: Int, densityDpi: Int): VideoConfig {
         val screen = viewW.toDouble() / viewH
         val (mw, mh) = if (screen > w.toDouble() / h) 0 to (h - w / screen).roundToInt()
                        else (w - h * screen).roundToInt() to 0
@@ -78,14 +78,36 @@ object Display {
         return VideoConfig(res, w, h, mw, mh, dpi)
     }
 
+    /**
+     * The layout Android Auto picks for an area of [viewW] x [viewH] pixels at [dpi], by the rule decompiled from the
+     * Android Auto app (headunit-revived's DisplayLayoutPolicy; openautolink's notes agree). Google can change these
+     * numbers from its servers, so this is a guide shown next to the density setting, not a promise.
+     */
+    fun layout(viewW: Int, viewH: Int, dpi: Int): String {
+        val w = viewW * 160.0 / dpi; val h = viewH * 160.0 / dpi; val ratio = w / h
+        val tall = h >= 900 && ratio < 1.2
+        return when {
+            w >= 1240 && w > h && (ratio >= 1.67 || !tall) -> "Map beside cards"
+            tall -> "Map on top, big cards"
+            w >= 880 && ratio >= 1.67 -> "Map and side bar"
+            h >= 680 -> "Map on top, two cards"  // seen in the truck: 2012x1710 at 400
+            else -> "One app at a time"
+        }
+    }
+
+    /** The density Android Auto is given for this screen: the setting for these bars, else the truck's own. */
+    fun dpi(context: Context) = Settings(context).aaDpi.takeIf { it > 0 } ?: context.resources.displayMetrics.densityDpi
+
     /** Uses the projection view size the screen last reported, else the whole display. */
     fun config(context: Context): VideoPlan {
         val s = Settings(context)
         val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-        val w = s.viewW.takeIf { it > 0 } ?: bounds.width()
+        // Silverado, first session after 0.8.25 let AutoBridge use the curved edge: the saved width is the old, narrower one
+        // until the screen lays out again; the full window width is right (the strip is on the side, the top bar stays).
+        val w = s.viewW.takeIf { it > 0 && (s.edgeLaidOut || !Settings.silverado(context)) } ?: bounds.width()
         val h = s.viewH.takeIf { it > 0 } ?: bounds.height()
         val hevc = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
             .mapNotNull { runCatching { it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).videoCapabilities }.getOrNull() }
-        return plan(w, h, context.resources.displayMetrics.densityDpi, !s.hevcFailed && s.hevcEnabled) { cw, ch -> hevc.any { it.isSizeSupported(cw, ch) } }
+        return plan(w, h, dpi(context), !s.hevcFailed && s.hevcEnabled) { cw, ch -> hevc.any { it.isSizeSupported(cw, ch) } }
     }
 }

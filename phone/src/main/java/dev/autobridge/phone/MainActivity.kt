@@ -1,5 +1,7 @@
 package dev.autobridge.phone
 
+import dev.autobridge.Pairing
+
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -30,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var headline: TextView
     private lateinit var subline: TextView
     private lateinit var passwordButton: TextView
+    private lateinit var codeButton: TextView
     private lateinit var detailsText: TextView
     private lateinit var activityText: TextView
     private lateinit var logText: TextView
@@ -52,10 +55,10 @@ class MainActivity : Activity() {
     /** The truck's 0.8 button: black, white text, a red lamp that lights while pressed, and a spring. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")  // the listener only animates; clicks still go through
     private fun button(label: String, small: Boolean = false, bold: Boolean = false, onClick: () -> Unit) = text(if (small) 13f else 15f).apply {
-        text = label; gravity = Gravity.CENTER; maxLines = 1
+        text = label; gravity = Gravity.CENTER; maxLines = 1; minHeight = dp(48)  // finger-sized, even the small ones
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         if (small) setPadding(dp(14), dp(8), dp(14), dp(11)) else setPadding(dp(16), dp(14), dp(16), dp(17))
-        val d = Chamfer(BLACK, OUTLINE, dp(if (small) 8 else 10).toFloat(), dp(1).toFloat()).apply { lamp = dp(if (small) 3 else 4).toFloat() }
+        val d = Chamfer(BLACK, OUTLINE, dp(if (small) 8 else 10).toFloat(), dp(1).toFloat()).apply { lamp = dp(if (small) 2 else 3).toFloat() /* thin, like the truck's */ }
         background = d
         val off = Runnable { d.lit = false; d.invalidateSelf() }
         setOnTouchListener { v, e ->
@@ -77,8 +80,12 @@ class MainActivity : Activity() {
         // The one loud thing: the status line, big and coloured, readable from across the cab.
         headline = text(30f, light = true)
         subline = text(15f, MUTED).apply { setPadding(0, dp(6), 0, 0) }
-        passwordButton = button("Hotspot password") { editPassword() }.also { it.layoutParams = lp(16) }
-        val statusPanel = panel(headline, subline, passwordButton)
+        passwordButton = button("Hotspot password") { editPassword() }
+        codeButton = button("Pairing code") { editCode() }
+        val statusPanel = panel(headline, subline, LinearLayout(this).apply {
+            addView(passwordButton, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(codeButton, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
+        }.also { it.layoutParams = lp(16) })
         detailsText = text(13f, MUTED, mono = true).apply { setLineSpacing(dp(3).toFloat(), 1f) }
         activityText = text(12f, LIGHT, mono = true).apply { setLineSpacing(dp(4).toFloat(), 1f) }
         logText = text(13f, MUTED)
@@ -95,9 +102,9 @@ class MainActivity : Activity() {
 
             addView(section("TRUCK"))
             addView(LinearLayout(context).apply {
-                addView(button("Send log") { ask(RelayService::requestLog, "Asked the truck; the log arrives in a few seconds") },
+                addView(button("Send log") { ask(RelayService::requestLog) },
                     LinearLayout.LayoutParams(0, -2, 1f))
-                addView(button("Screenshot") { ask(RelayService::requestScreenshot, "Asked the truck; the screenshot arrives in a few seconds") },
+                addView(button("Screenshot") { ask(RelayService::requestScreenshot) },
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
             })
             addView(LinearLayout(context).apply {
@@ -107,19 +114,19 @@ class MainActivity : Activity() {
             }, lp(10))
 
             addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.BOTTOM  // the button sits on the heading's line, whole, with clear space above the box
                 addView(section("HOTSPOT DETAILS"), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(button("Refresh", small = true) { showWifi() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                addView(button("Refresh", small = true) { showWifi() }, LinearLayout.LayoutParams(-2, -2))
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
             addView(panel(detailsText))
 
             addView(section("RECENT"))
             // The newest 3; tap for the last hour's 10.
-            addView(panel(activityText, text(10f, MUTED).apply { text = "Tap for more"; gravity = Gravity.END }).apply {
+            addView(panel(activityText, text(12f, MUTED).apply { text = "Tap for more"; gravity = Gravity.END }).apply {
                 contentDescription = "Recent events. Tap for the last hour."
                 setOnClickListener { showRecent() }
             })
-            addView(text(12f, DIM).apply { text = "Starts by itself when the phone boots."; setPadding(0, dp(24), 0, 0) })
+            addView(text(12f, MUTED).apply { text = "Starts by itself when the phone boots."; setPadding(0, dp(24), 0, 0) })
         }
         setContentView(ScrollView(this).apply { isFillViewport = true; setBackgroundColor(BLACK); addView(content) })
 
@@ -131,9 +138,9 @@ class MainActivity : Activity() {
         RelayService.start(this)
     }
 
-    private fun ask(request: () -> Boolean, ok: String) = Thread {
-        val sent = request()
-        runOnUiThread { Toast.makeText(this, if (sent) ok else "The truck isn't connected to this phone", Toast.LENGTH_SHORT).show() }
+    /** Success is told when the file is saved (shutter or chime and a buzz, from the relay); only a failure needs words. */
+    private fun ask(request: () -> Boolean) = Thread {
+        if (!request()) runOnUiThread { Toast.makeText(this, "The truck isn't connected to this phone", Toast.LENGTH_SHORT).show() }
     }.start()
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = showWifi()
@@ -155,10 +162,18 @@ class MainActivity : Activity() {
     private fun render() {
         val d = details
         val pwSaved = d?.let { WifiDetails.password(this, it.ssid) != null } == true
+        val trucks = WifiDetails.savedHotspots(this)
+        val coded = WifiDetails.pairCode(this) != null
         val (title, color, sub) = when {
             RelayService.aaRunning -> Triple("Connected to the truck", GREEN,
-                (d?.let { "${it.ssid}, " } ?: "") + if (pwSaved) "password saved" else "password not saved here")
+                (d?.let { "${it.ssid}, " } ?: "") + (if (pwSaved) "password saved" else "password not saved here") +
+                    if (coded) "" else "\nType the truck's pairing code, so no one else on the hotspot can pose as the truck.")
             wifiProblem != null -> Triple("Can't see the hotspot", AMBER, wifiProblem!!)
+            !coded && trucks.isNotEmpty() -> Triple("Add the truck's pairing code", AMBER,
+                "On the truck: Settings, Pairing code. Type it here once, so no one else on the hotspot can pose as the truck.")
+            // Home or work Wi-Fi once a truck is set up: nothing to fix, so no amber.
+            d != null && !pwSaved && trucks.isNotEmpty() -> Triple("Not on the truck's hotspot", WHITE,
+                "On ${d.ssid}. Join ${trucks.joinToString(" or ")} to connect.\nNew truck? Join its hotspot, then add its password.")
             d != null && !pwSaved -> Triple("Add the hotspot password", AMBER,
                 "On ${d.ssid}. A new truck gets its Wi-Fi details from here, so type it exactly as the truck shows it.")
             else -> Triple("Waiting for the truck", WHITE,
@@ -166,6 +181,7 @@ class MainActivity : Activity() {
         }
         headline.text = title; headline.setTextColor(color); subline.text = sub
         passwordButton.visibility = if (d != null) View.VISIBLE else View.GONE  // nothing to save it for until the hotspot shows
+        codeButton.text = if (coded) "Pairing code ✓" else "Pairing code"
         activityText.text = events().takeLast(3).joinToString("\n")
     }
 
@@ -240,6 +256,7 @@ class MainActivity : Activity() {
             setText(WifiDetails.password(context, d.ssid) ?: ""); textSize = 20f; setTextColor(WHITE); setSingleLine()
             backgroundTintList = android.content.res.ColorStateList.valueOf(OUTLINE)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            contentDescription = "Hotspot password"  // TalkBack: not just "Edit box"
         }
         val error = text(13f)  // white, like the truck's warnings, so it can't be missed
         val dialog = android.app.Dialog(this)
@@ -255,6 +272,37 @@ class MainActivity : Activity() {
                     val pw = field.text.toString()
                     if (pw.length !in 8..63) error.text = "⚠ A hotspot password is 8 to 63 characters."
                     else { WifiDetails.setPassword(this@MainActivity, d.ssid, pw); dialog.dismiss(); showWifi() }
+                })
+            },
+        ).apply { setPadding(dp(22), dp(22), dp(22), dp(18)) })
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setDimAmount(0.8f)
+            setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
+    }
+
+    /** The code the truck shows in Settings; typed once, it replaces the hotspot password for proving who's who. */
+    private fun editCode() {
+        val field = android.widget.EditText(this).apply {
+            setText(WifiDetails.pairCode(context) ?: ""); textSize = 22f; setTextColor(WHITE); setSingleLine(); typeface = Typeface.MONOSPACE
+            backgroundTintList = android.content.res.ColorStateList.valueOf(OUTLINE); hint = "XXXX-XXXX-XXXX-XXXX"; setHintTextColor(DIM)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val error = text(13f)
+        val dialog = android.app.Dialog(this)
+        dialog.setContentView(panel(
+            text(24f).apply { text = "Pairing code" },
+            text(14f, MUTED).apply { text = "On the truck: AutoBridge Settings, Pairing code. Capitals or not, dashes or not."; setPadding(0, dp(8), 0, dp(14)) },
+            field, error,
+            LinearLayout(this).apply {
+                setPadding(0, dp(18), 0, 0)
+                addView(button("Cancel") { dialog.dismiss() })
+                addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(button("Save", bold = true) {
+                    val code = Pairing.normalize(field.text.toString())
+                    if (code == null) error.text = "⚠ The code is 16 letters and numbers (12 on an older truck), as the truck shows it."
+                    else { WifiDetails.setPairCode(this@MainActivity, code); dialog.dismiss(); render() }
                 })
             },
         ).apply { setPadding(dp(22), dp(22), dp(22), dp(18)) })
@@ -281,8 +329,14 @@ class MainActivity : Activity() {
             p.style = Paint.Style.STROKE; p.strokeWidth = w; p.color = stroke; c.drawPath(path, p)
             if (lamp > 0f) {
                 val inset = lamp * 2
-                p.style = Paint.Style.FILL; p.color = if (lit) LAMP_ON else LAMP_OFF
-                c.drawRoundRect(b.left + inset, b.bottom - inset - lamp, b.right - inset, b.bottom - inset, lamp / 2, lamp / 2, p)
+                val color = if (lit) LAMP_ON else LAMP_OFF
+                val l = b.left + inset; val r = b.right - inset
+                // A real lamp dims where its curved lens turns away at each end (as the truck app's lamps).
+                val dim = (color and 0xFFFFFF) or 0x55000000
+                p.style = Paint.Style.FILL
+                p.shader = android.graphics.LinearGradient(l, 0f, r, 0f, intArrayOf(dim, color, color, dim), floatArrayOf(0f, 0.2f, 0.8f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                c.drawRoundRect(l, b.bottom - inset - lamp, r, b.bottom - inset, lamp / 2, lamp / 2, p)
+                p.shader = null
             }
         }
         override fun setAlpha(alpha: Int) {}
@@ -300,7 +354,7 @@ class MainActivity : Activity() {
         const val DIM = 0xFF5F6368.toInt()
         const val OUTLINE = 0xFF8E939B.toInt()
         const val LAMP_OFF = 0xFF2B0A0F.toInt()
-        const val LAMP_ON = 0xFFFF2A45.toInt()
+        const val LAMP_ON = 0xFFE8243C.toInt()  // a tad below full red, as the truck app
         const val GREEN = 0xFF81C995.toInt()
         const val AMBER = 0xFFF2BD64.toInt()
     }

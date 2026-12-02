@@ -1,5 +1,7 @@
 package dev.autobridge.phone
 
+import dev.autobridge.Pairing
+
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -21,11 +23,14 @@ object LogSaver {
 
     /**
      * Reads one log off [input]: "AUTOBRIDGE-LOG\n", the file name, its length, then the bytes
-     * (Logs.send in the car app). Returns the name it was saved under.
+     * (Logs.send in the car app). With the truck's pairing [code] it must come encrypted with it ("AUTOBRIDGE-LOG2"),
+     * which also proves it's from the truck. Returns the name it was saved under.
      */
     @Throws(IOException::class)
-    fun receive(context: Context, input: InputStream): String {
-        val (name, size) = header(input)
+    fun receive(context: Context, input: InputStream, code: String?): String {
+        // Unencrypted logs could come from anyone holding the truck's old address: none until the code is typed.
+        if (code == null) throw IOException("type the truck's pairing code first; logs are taken only encrypted")
+        val (name, size) = header(input, code)
         // Grows as bytes really arrive: a peer that only claims 20 MB can't make us reserve it.
         val out = java.io.ByteArrayOutputStream(minOf(size, 64 * 1024))
         val buf = ByteArray(64 * 1024)
@@ -34,13 +39,13 @@ object LogSaver {
             if (n < 0) throw IOException("log cut short")
             out.write(buf, 0, n)
         }
-        save(context, name, out.toByteArray())
+        save(context, name, out.toByteArray().let { if (code != null) Pairing.open(code, name, it) else it })
         return name
     }
 
     /** Checks what the car (or anyone else on the hotspot) sent before trusting it. */
     @Throws(IOException::class)
-    fun header(input: InputStream): Pair<String, Int> {
+    fun header(input: InputStream, code: String? = null): Pair<String, Int> {
         fun line(): String {
             val b = StringBuilder()
             while (true) {
@@ -50,11 +55,13 @@ object LogSaver {
                 b.append(c.toChar())
             }
         }
-        if (line() != "AUTOBRIDGE-LOG") throw IOException("not an AutoBridge log")
+        val kind = line()
+        if (kind != (if (code != null) "AUTOBRIDGE-LOG2" else "AUTOBRIDGE-LOG"))
+            throw IOException(if (kind == "AUTOBRIDGE-LOG" && code != null) "not encrypted with the pairing code" else "not an AutoBridge log")
         val name = line()
         val size = line().toIntOrNull()
         if (!NAME.matches(name) || !(name.endsWith(".txt") || name.endsWith(".png"))) throw IOException("bad log name")
-        if (size == null || size !in 0..MAX_BYTES) throw IOException("bad log size")
+        if (size == null || size !in 0..MAX_BYTES + (if (code != null) Pairing.SEAL_EXTRA else 0)) throw IOException("bad log size")
         return name to size
     }
 

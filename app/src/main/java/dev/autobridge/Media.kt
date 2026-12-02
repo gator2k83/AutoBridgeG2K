@@ -21,7 +21,10 @@ import android.view.Surface
  * corrupts every frame after it. If decoding falls far behind, it skips to the next key frame instead
  * and asks the phone for one ([onNeedKeyFrame]).
  */
-class VideoDecoder(private val mime: String, private val width: Int, private val height: Int, private val onNeedKeyFrame: () -> Unit) {
+class VideoDecoder(private val mime: String, private val width: Int, private val height: Int,
+                   /** Keep decoding off-screen while the surface is gone (the driver display, see [detach]). */
+                   private val keepWhileHidden: Boolean = false,
+                   private val onNeedKeyFrame: () -> Unit) {
     private val hevc = mime == MediaFormat.MIMETYPE_VIDEO_HEVC
     private class Frame(val data: ByteArray, val timestampUs: Long, val config: Boolean)
 
@@ -33,37 +36,98 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
     private val frames = ArrayDeque<Frame>()
     private val freeInputs = ArrayDeque<Int>()
     private var waitForKeyFrame = true
+    private var surface: Surface? = null  // the last one attached, to restart on after a decoder error
+    /** Where frames go while hidden ([keepWhileHidden]): read and dropped, so the decoder never waits for a screen. */
+    private var parking: android.media.ImageReader? = null
+    /** A decoder ran on a screen, and whether it ever put a picture out: tells a failed H.265 from a hidden screen. */
+    @Volatile var shown = false
+        private set
+    @Volatile var decoded = false
+        private set
+    // The driver display's frames over the last 10 s (logged, [keepWhileHidden] only): to see why it can come back black.
+    private var framesIn = 0; private var framesKept = 0; private var framesOut = 0
+    private val report = object : Runnable {
+        override fun run() {
+            if (framesIn + framesOut > 0 || waitForKeyFrame)
+                Log.i(TAG, "driver video, last 10 s: $framesIn in, $framesKept decoded, $framesOut shown or parked, " +
+                    "${if (surface == null) "parked (no screen)" else "on screen"}${if (waitForKeyFrame) ", waiting for a key frame" else ""}")
+            framesIn = 0; framesKept = 0; framesOut = 0
+            handler.postDelayed(this, 10_000)
+        }
+    }
+    init { if (keepWhileHidden) handler.postDelayed(report, 10_000) }
 
     fun attach(surface: Surface) = handler.post {
+        val c = codec
+        // Back from hiding: switch the running decoder to the new screen, so the picture continues at the next frame
+        // instead of waiting for a key frame (Android Auto sends the driver display's rarely, and can't be asked for one).
+        if (keepWhileHidden && c != null && this.surface == null) {
+            try { c.setOutputSurface(surface); this.surface = surface; return@post }
+            catch (e: RuntimeException) { Log.w(TAG, "decoder could not move to the new screen; restarting it", e) }
+        }
+        start(surface)
+    }
+
+    private fun start(surface: Surface) {
         closeCodec()
-        codec = MediaCodec.createDecoderByType(mime).apply {
-            setCallback(object : MediaCodec.Callback() {
-                override fun onInputBufferAvailable(c: MediaCodec, index: Int) { if (c === codec) { freeInputs.addLast(index); feed() } }
-                override fun onOutputBufferAvailable(c: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-                    if (c === codec) runCatching { c.releaseOutputBuffer(index, true) }
-                }
-                override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { Log.w(TAG, "decoder error", e) }
-                override fun onOutputFormatChanged(c: MediaCodec, format: MediaFormat) {}
-            }, handler)
-            val format = MediaFormat.createVideoFormat(mime, width, height)
-            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-            configure(format, surface, null, 0)
-            start()
+        this.surface = surface
+        try {
+            codec = MediaCodec.createDecoderByType(mime).apply {
+                setCallback(object : MediaCodec.Callback() {
+                    override fun onInputBufferAvailable(c: MediaCodec, index: Int) { if (c === codec) { freeInputs.addLast(index); feed() } }
+                    override fun onOutputBufferAvailable(c: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+                        if (c === codec) { decoded = true; framesOut++; runCatching { c.releaseOutputBuffer(index, true) } }
+                    }
+                    override fun onError(c: MediaCodec, e: MediaCodec.CodecException) {
+                        Log.w(TAG, "decoder error", e)
+                        // A dead decoder would freeze the picture while sound and pings carry on: start a new one.
+                        if (c === codec && !e.isTransient && !e.isRecoverable) this@VideoDecoder.surface?.let { start(it); onNeedKeyFrame() }
+                    }
+                    override fun onOutputFormatChanged(c: MediaCodec, format: MediaFormat) {}
+                }, handler)
+                val format = MediaFormat.createVideoFormat(mime, width, height)
+                format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, width * height)  // room for a big key frame (a compressed frame is far smaller than this)
+                configure(format, surface, null, 0)
+                start()
+            }
+            shown = true
+        } catch (e: Exception) {
+            // The screen went away while the decoder was being made (the surface is already released): wait for the next one.
+            Log.w(TAG, "decoder start failed", e)
+            codec?.runCatching { release() }
+            codec = null
+            return
         }
         waitForKeyFrame = true
         config?.let { frames.addLast(Frame(it, 0, true)) }
     }
 
-    fun detach() = handler.post { closeCodec() }
+    fun detach() = handler.post {
+        val c = codec
+        if (keepWhileHidden && c != null) {
+            try {
+                val p = parking ?: android.media.ImageReader.newInstance(width, height, android.graphics.ImageFormat.PRIVATE, 3).also { r ->
+                    r.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, handler)
+                    parking = r
+                }
+                c.setOutputSurface(p.surface)
+                surface = null
+                return@post
+            } catch (e: RuntimeException) { Log.w(TAG, "decoder could not keep running hidden", e) }
+        }
+        closeCodec(); surface = null
+    }
 
     /** Ends the decoder and its thread; the instance can't be used afterwards. */
-    fun release() = handler.post { closeCodec(); thread.quitSafely() }
+    fun release() = handler.post { handler.removeCallbacks(report); closeCodec(); parking?.close(); parking = null; thread.quitSafely() }
 
     /** Called on the connection thread; only hands the frame over. */
     fun frame(data: ByteArray, timestampUs: Long) = handler.post {
         val types = nalTypes(data, hevc)  // one scan per frame, up to 60 a second
         val isConfig = isConfig(types, hevc)
         if (isConfig) config = data
+        framesIn++
         if (codec == null) return@post
         val key = hasKeyFrame(types, hevc)
         if (waitForKeyFrame) {
@@ -71,7 +135,7 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
             if (key) waitForKeyFrame = false
         }
         // SPS/PPS sent together with an IDR is a normal frame with in-band config, not config-only.
-        frames.addLast(Frame(data, timestampUs, isConfig && !key))
+        frames.addLast(Frame(data, timestampUs, isConfig && !key)); framesKept++
         if (frames.size > MAX_BACKLOG) {  // ~half a second behind: catch up at the next key frame
             frames.clear()
             waitForKeyFrame = true
@@ -88,8 +152,10 @@ class VideoDecoder(private val mime: String, private val width: Int, private val
             try {
                 c.getInputBuffer(i)!!.apply { clear(); put(f.data) }
                 c.queueInputBuffer(i, 0, f.data.size, f.timestampUs, if (f.config) MediaCodec.BUFFER_FLAG_CODEC_CONFIG else 0)
-            } catch (e: IllegalStateException) {
+            } catch (e: RuntimeException) {  // also a key frame bigger than the input buffer
                 Log.w(TAG, "decoder input error", e)
+                // Give the slot back (a lost slot never returns; a few of them freeze the picture) and restart from a key frame.
+                freeInputs.addFirst(i); frames.clear(); waitForKeyFrame = true; onNeedKeyFrame()
                 return
             }
         }
@@ -158,6 +224,8 @@ class AudioOut(private val audio: AudioManager, private val onFocusLost: () -> U
         // hiccup on the phone (pulling down its notification shade, Wi-Fi) is absorbed instead of heard.
         private val reserve = if (s.music) second * 2 / 5 else 0
         @Volatile private var wanted = true
+        private var written = 0L  // music frames written to [track]; writer thread only
+        private val stamp = android.media.AudioTimestamp()
         private val track: AudioTrack
         private val writer: Thread
 
@@ -171,6 +239,7 @@ class AudioOut(private val audio: AudioManager, private val onFocusLost: () -> U
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(s.rate).setChannelMask(mask).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                 .setBufferSizeInBytes(maxOf(min * 2, if (s.music) second else quarterSecond)).build().apply { play() }
             writer = Thread({
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)  // busy UI or video can't delay a write
                 var playing = true
                 var filling = reserve > 0
                 var underruns = 0
@@ -196,17 +265,25 @@ class AudioOut(private val audio: AudioManager, private val onFocusLost: () -> U
                             if (!playing) { track.play(); playing = true }
                             if (alwaysOn) Equalizer.music.process(b)  // music only: directions stay clear
                             track.write(b, 0, b.size)
+                            if (alwaysOn) {
+                                written += b.size / 4
+                                // Tells the EQ lights what's coming out of the speakers now (only while its page is open).
+                                if (Equalizer.music.metering && track.getTimestamp(stamp)) Equalizer.music.heard(written - stamp.framePosition, stamp.nanoTime)
+                            }
                         } else if (playing && !wanted && !alwaysOn) {
                             track.stop()  // plays out what's buffered, then the truck sees this sound as finished
                             playing = false
                         }
                     }
                 } catch (_: InterruptedException) {}
-            }, "ab-audio").apply { priority = Thread.MAX_PRIORITY; start() }
+            }, "ab-audio").apply { start() }
         }
 
         /** The phone started or stopped this stream. */
         fun want(on: Boolean) { wanted = on }
+
+        /** Silent while another source has the speakers; the stream keeps running so it resumes without a gap. */
+        fun mute(on: Boolean) { track.setVolume(if (on) 0f else 1f) }
 
         fun offer(pcm: ByteArray) {
             wanted = true
@@ -227,19 +304,37 @@ class AudioOut(private val audio: AudioManager, private val onFocusLost: () -> U
     private var focus: AudioFocusRequest? = null
 
     /** Take the car's media focus for the session. */
-    fun holdFocus() {
+    @Synchronized fun holdFocus() {
         if (focus != null) return
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
             .setAcceptsDelayedFocusGain(true)
             .setOnAudioFocusChangeListener { change ->
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) onFocusLost()
-            }.build().also { audio.requestAudioFocus(it) }
+                // The truck doesn't silence the app that lost the speakers: that's on us, or both play at once.
+                when (change) {
+                    // Lost for good (FM, another music app): quiet now, pause the phone, and ask again at the next song.
+                    AudioManager.AUDIOFOCUS_LOSS -> { synchronized(this) { focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null }; music(mute = true); onFocusLost() }
+                    // A moment (a chime, the truck's assistant): quiet until it's back, the phone keeps playing.
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> music(mute = true)
+                    AudioManager.AUDIOFOCUS_GAIN -> music(mute = false)
+                }
+            }.build().let { r ->
+                when (audio.requestAudioFocus(r)) {
+                    AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> { music(mute = false); r }
+                    AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> { music(mute = true); r }  // sound once GAIN comes
+                    else -> { music(mute = true); null }  // refused: stay quiet, ask again next time
+                }
+            }
     }
 
+    private fun music(mute: Boolean) = player(0).mute(mute)
+
     /** Start/stop from the phone. Players stay open between sounds; voice and system sounds pause when stopped. */
-    fun state(stream: Int, playing: Boolean) { player(stream).want(playing) }
+    fun state(stream: Int, playing: Boolean) {
+        if (stream == 0 && playing) holdFocus()  // music starting again after the car gave the speakers to another source
+        player(stream).want(playing)
+    }
 
     /** Called on the connection thread; only queues the samples. */
     fun write(stream: Int, pcm: ByteArray) = player(stream).offer(pcm)
@@ -261,11 +356,11 @@ class Mic(private val send: (ByteArray, Int) -> Unit) {
     @SuppressLint("MissingPermission")  // RECORD_AUDIO is requested by MainActivity
     fun open(on: Boolean) {
         if (!on) { thread?.run { interrupt(); join(500) }; thread = null; return }
-        if (thread != null) return
+        if (thread?.isAlive == true) return  // a mic that failed to start may be opened again
         thread = Thread {
             val rec = runCatching {
                 AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, 16000).also { it.startRecording() }
+                    AudioFormat.ENCODING_PCM_16BIT, 16000).also { r -> runCatching { r.startRecording() }.onFailure { r.release(); throw it } }
             }.getOrElse { Log.w(TAG, "mic unavailable", it); return@Thread }
             val buf = ByteArray(640)
             while (!Thread.currentThread().isInterrupted) {

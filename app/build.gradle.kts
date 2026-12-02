@@ -1,3 +1,5 @@
+import java.time.LocalDate
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,12 +11,16 @@ android {
     ndkVersion = "28.2.13676358"
     useLibrary("android.car")
 
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
         applicationId = "dev.gator.autobridge.car"
         minSdk = 29
         targetSdk = 35
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.1.0"
+        // The day it was built, shown beside the version in Settings (the release date).
+        buildConfigField("String", "RELEASE_DATE", "\"${LocalDate.now()}\"")
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
     }
@@ -38,6 +44,7 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    sourceSets["main"].java.srcDir("../shared/src/main/java")  // Pairing.kt: one copy for the truck and the phone
 }
 
 dependencies {
@@ -45,4 +52,5 @@ dependencies {
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.car.app:app-automotive:1.7.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")  // Android's org.json is a stub in unit tests
 }

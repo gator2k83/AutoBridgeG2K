@@ -64,7 +64,9 @@ object TruckProbe {
             override fun onChangeEvent(v: CarPropertyValue<*>) {
                 if (v.status != CarPropertyValue.STATUS_AVAILABLE) return
                 val key = (v.propertyId.toLong() shl 32) or (v.areaId.toLong() and 0xffffffffL)
-                val text = show(v.value); val now = SystemClock.elapsedRealtime()
+                val now = SystemClock.elapsedRealtime()
+                synchronized(last) { last[key]?.let { if (now - it.first < EVERY_MS) return } }  // too soon: don't even format it
+                val text = show(v.value)
                 synchronized(last) {
                     val prev = last[key]
                     if (prev != null && (prev.second == text || now - prev.first < EVERY_MS)) return

@@ -4,6 +4,9 @@ Wireless Android Auto for cars that run **Android Automotive OS** (Google built-
 daily-driven on a **2025 GMC Sierra EV**. Cars like this dropped Android Auto; AutoBridge brings it
 back as an ordinary app, with no changes to the car and no root.
 
+**Chevrolet Silverado EV:** supported. It connects and works for day-to-day use, with its own
+settings page and equalizer in GM's Chevrolet look; still being polished.
+
 Two small apps work together:
 
 | App | Runs on | Where to get it |
@@ -22,8 +25,8 @@ Android Auto talks to the relay on its own phone and the truck connects out to t
   and Media card, steering-wheel media keys, the truck's GPS for Maps, EV plug types
   (J1772, CCS1, Tesla NACS) for charger search, and the voice button for Google Assistant.
 - **Truck bar** under Android Auto, black like the truck's own screens: a gear icon (red brackets
-  when the parking brake is on), range, energy, speed, a regen/power meter, the charge door
-  (closed, open, plugged in, charging) and the battery ring. While charging it shows charging power
+  when the parking brake is on, with your speed inside it), range, energy, a regen/power meter, a trip
+  gauge (the charge door instead while it's open, plugged in or charging) and the battery ring. While charging it shows charging power
   with the time left to your charge limit, counting down. It uses the truck's own units (miles, °F).
 - **Logs** sent to your phone with one tap, for troubleshooting.
 - Starts with the truck, and keeps the truck's real driving state, so Android Auto's driving
@@ -31,7 +34,7 @@ Android Auto talks to the relay on its own phone and the truck connects out to t
 
 ## Requirements
 
-- A car with Android Automotive OS and Google Play (tested: GMC Sierra EV, Android 14).
+- A car with Android Automotive OS and Google Play (tested: GMC Sierra EV and Chevrolet Silverado EV, Android 14).
 - An Android phone with Android Auto (tested: Galaxy Z Fold8).
 - The car's **Wi-Fi hotspot turned on**. It doesn't need a data plan: the phone uses its own data.
 
@@ -50,11 +53,14 @@ Android Auto talks to the relay on its own phone and the truck connects out to t
 5. **Pair the phone with the truck over Bluetooth.** In the truck's Bluetooth settings for the
    phone, keep **Calls on** and turn **Media audio off**. Otherwise the truck's own Bluetooth player
    grabs the speakers and Android Auto's music goes silent.
-6. That's it. With AutoBridge open, the phone's Android Auto connects by itself.
+6. **Type the truck's pairing code into the phone.** It's on the truck's Settings page, under Sound
+   (12 letters, like `K7QM-3XRP-9TWD`). In AutoBridge Phone tap **Pairing code** and type it. From
+   then on the phone and truck recognize each other by the code, not the hotspot password.
+7. That's it. With AutoBridge open, the phone's Android Auto connects by itself.
 
 ## Everyday use
 
-- **Settings:** tap the **charge door icon** on the truck bar. It's deliberately unmarked, so only
+- **Settings:** tap the **trip gauge** (or the **charge door icon** while it shows) on the truck bar. It's deliberately unmarked, so only
   you know it's a button. With the bar turned off, use the **Settings** button on AutoBridge's
   waiting screen (shown when Android Auto isn't connected). **Android Auto** (or the back gesture)
   returns to Android Auto; **Exit** stops AutoBridge and closes it until you open it again.
@@ -101,9 +107,9 @@ Phone (Android Auto)                           Truck (AutoBridge)
 | Port on the phone | Used for |
 |---|---|
 | 5280 (loopback) | Android Auto → relay |
-| 5300 | truck → relay (the Android Auto session) |
-| 5301 / 5302 | log files / "send log" requests |
-| 5303 | a new truck asking for the hotspot details |
+| 5300 | truck → relay (the Android Auto session; both sides first prove they know the truck's pairing code) |
+| 5301 / 5302 | log files (encrypted with the pairing code) / "send log" requests |
+| 5303 | a new truck asking for the hotspot details (the answer is signed with the pairing code) |
 
 | Code | What it does |
 |---|---|
@@ -136,7 +142,7 @@ Signed release builds read the key from environment variables, so no secret live
 
 ```bash
 AB_KEYSTORE=/path/upload.jks AB_KEYSTORE_PASSWORD=... \
-  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=54 -PversionName=0.8.0
+  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=77 -PversionName=0.8.27
 ```
 
 Tests: `./gradlew :app:testDebugUnitTest :phone:testDebugUnitTest`.
@@ -146,10 +152,13 @@ Tests: `./gradlew :app:testDebugUnitTest :phone:testDebugUnitTest`.
 - Android Auto's own driving restrictions stay on: AutoBridge reports the truck's real driving
   state. Don't change that.
 - GM can change what third-party apps may do in a software update; features may stop working.
-- Not included: wired (USB) Android Auto, CarPlay, and the map on the driver display.
+- Not included: wired (USB) Android Auto and CarPlay.
 
 ## License
 
 GPL-3.0, because it uses [aasdk](https://github.com/opencardev/aasdk) (GPL-3.0). Android Auto is a
 trademark of Google LLC, and GMC and Sierra are trademarks of General Motors. This project is not
 affiliated with or endorsed by Google or General Motors. Use it at your own risk.
+
+The truck app uses the [Montserrat](https://github.com/JulietaUla/Montserrat) font, copyright 2011 The Montserrat Project
+Authors, under the [SIL Open Font License 1.1](https://openfontlicense.org).

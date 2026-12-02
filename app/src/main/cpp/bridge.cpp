@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <thread>
+#include <future>
 #include <atomic>
 #include <array>
 #include <climits>
@@ -32,11 +33,15 @@
 #include <aap_protobuf/service/navigationstatus/message/NavigationCurrentPosition.pb.h>
 #include <aap_protobuf/service/navigationstatus/message/NavigationNextTurnEvent.pb.h>
 #include <aap_protobuf/service/navigationstatus/message/NavigationNextTurnDistanceEvent.pb.h>
+#include <aap_protobuf/service/phonestatus/PhoneStatusMessageId.pb.h>
+#include <aap_protobuf/service/phonestatus/message/PhoneStatus.pb.h>
 #include <aap_protobuf/service/control/message/AuthResponse.pb.h>
 #include <aap_protobuf/service/control/message/ServiceDiscoveryResponse.pb.h>
 #include <aap_protobuf/service/inputsource/message/InputReport.pb.h>
 #include <aap_protobuf/service/sensorsource/message/SensorBatch.pb.h>
 #include <aap_protobuf/service/media/source/message/MicrophoneResponse.pb.h>
+#include <aap_protobuf/service/inputsource/InputMessageId.pb.h>
+#include <aap_protobuf/service/media/sink/message/KeyBindingResponse.pb.h>
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "AutoBridge", __VA_ARGS__)
 
@@ -60,6 +65,9 @@ struct Tier {
 struct Config {
     int codec;
     std::vector<Tier> tiers;
+    bool driver = false;  // also offer Android Auto's map for the driver display (DriverMap.kt)
+    Tier driverTier{};
+    int driverClear[4] = {};  // left, top, right, bottom: where GM draws over the map, in visible video pixels
     const Tier &main() const { return tiers.front(); }  // all tiers share one shape; touch uses this one
 };
 
@@ -72,25 +80,27 @@ class Session;
 // Calls into the Kotlin listener from the io thread (attached once in Session::run).
 struct Listener {
     jobject obj = nullptr;
-    jmethodID onVideo, onAudio, onAudioState, onMic, onVideoFocus, onEnded;
-    jmethodID onNowPlaying, onPlayback, onNavStatus, onNavStep, onNavLegacyTurn, onNavDistance;
+    jmethodID onVideo, onDriverVideo, onAudio, onAudioState, onMic, onVideoFocus, onEnded;
+    jmethodID onNowPlaying, onPlayback, onNavStatus, onNavStep, onNavLegacyTurn, onNavDistance, onCall;
     JNIEnv *env = nullptr;
 
     void bind(JNIEnv *e, jobject l) {
         obj = e->NewGlobalRef(l);
         jclass c = e->GetObjectClass(l);
         onVideo = e->GetMethodID(c, "onVideo", "([BJ)V");
+        onDriverVideo = e->GetMethodID(c, "onDriverVideo", "([BJ)V");
         onAudio = e->GetMethodID(c, "onAudio", "(I[B)V");
         onAudioState = e->GetMethodID(c, "onAudioState", "(IZ)V");
         onMic = e->GetMethodID(c, "onMic", "(Z)V");
         onVideoFocus = e->GetMethodID(c, "onVideoFocus", "(Z)V");
         onEnded = e->GetMethodID(c, "onEnded", "(Ljava/lang/String;)V");
         onNowPlaying = e->GetMethodID(c, "onNowPlaying", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BI)V");
-        onPlayback = e->GetMethodID(c, "onPlayback", "(II)V");
+        onPlayback = e->GetMethodID(c, "onPlayback", "(IILjava/lang/String;)V");
         onNavStatus = e->GetMethodID(c, "onNavStatus", "(I)V");
         onNavStep = e->GetMethodID(c, "onNavStep", "(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
         onNavLegacyTurn = e->GetMethodID(c, "onNavLegacyTurn", "(IIILjava/lang/String;)V");
         onNavDistance = e->GetMethodID(c, "onNavDistance", "(IIIIIIIILjava/lang/String;)V");
+        onCall = e->GetMethodID(c, "onCall", "(IILjava/lang/String;Ljava/lang/String;[B)V");
     }
     // A Kotlin exception left pending poisons later JNI calls and kills the app when the thread detaches: log and drop it.
     template <typename... A> void call(jmethodID m, A... a) {
@@ -109,7 +119,11 @@ struct Listener {
         call(onNowPlaying, a, b, c, d, durationSec);
         drop({a, b, c, d});
     }
-    void playback(int state, int positionSec) { call(onPlayback, state, positionSec); }
+    void playback(int state, int positionSec, const std::string &source) {
+        jstring a = str(source, !source.empty());
+        call(onPlayback, state, positionSec, a);
+        drop({a});
+    }
     void navStatus(int status) { call(onNavStatus, status); }
     void navStep(int type, int exit, const std::string &road, const std::string &cue, const std::string &dest) {
         jstring a = str(road, !road.empty()), b = str(cue, !cue.empty()), c = str(dest, !dest.empty());
@@ -126,6 +140,16 @@ struct Listener {
         call(onNavDistance, m, e3, unit, sec, destM, destE3, destUnit, destSec, a);
         drop({a});
     }
+    void callStatus(int state, int sec, const std::string &name, const std::string &number, const std::string &photo) {
+        jstring a = str(name, !name.empty()), b = str(number, !number.empty());
+        jbyteArray d = nullptr;
+        if (!photo.empty()) {
+            d = env->NewByteArray((jsize) photo.size());
+            env->SetByteArrayRegion(d, 0, (jsize) photo.size(), reinterpret_cast<const jbyte *>(photo.data()));
+        }
+        call(onCall, state, sec, a, b, d);
+        drop({a, b, d});
+    }
     jbyteArray bytes(const DataConstBuffer &b) {
         jbyteArray a = env->NewByteArray((jsize) b.size);
         env->SetByteArrayRegion(a, 0, (jsize) b.size, reinterpret_cast<const jbyte *>(b.cdata));
@@ -134,6 +158,11 @@ struct Listener {
     void video(const DataConstBuffer &b, uint64_t ts) {
         jbyteArray a = bytes(b);
         call(onVideo, a, (jlong) ts);
+        env->DeleteLocalRef(a);
+    }
+    void driverVideo(const DataConstBuffer &b, uint64_t ts) {
+        jbyteArray a = bytes(b);
+        call(onDriverVideo, a, (jlong) ts);
         env->DeleteLocalRef(a);
     }
     void audio(int stream, const DataConstBuffer &b) {
@@ -174,6 +203,8 @@ public:
     aasdk::messenger::ICryptor::Pointer cryptor;
     aasdk::messenger::IMessenger::Pointer messenger;
     Config cfg;
+    int hiddenUi = 0;  // session_configuration: Android Auto status icons to hide (1 clock, 2 signal, 4 battery)
+    std::string make = "AutoBridge", model = "AAOS", year = "2025";  // the truck's own, when it shares them
     Listener listener;
     std::atomic<bool> ended{false};
     int pingsLogged = 0;
@@ -186,6 +217,8 @@ public:
     std::shared_ptr<aasdk::channel::sensorsource::SensorSourceService> sensorChannel;
     std::shared_ptr<aasdk::channel::mediasource::IMediaSourceService> micChannel;
     std::shared_ptr<aasdk::channel::mediasink::video::IVideoMediaSinkService> videoChannel;
+    std::shared_ptr<aasdk::channel::mediasink::video::IVideoMediaSinkService> driverChannel;  // null unless offered
+    bool driverReady = false;
     // Truck.toArray(): speed mm/s, gear, parking brake, battery %, range m. INT_MIN = unknown.
     int truck[5] = {INT_MIN, INT_MIN, INT_MIN, INT_MIN, INT_MIN};
     bool offered[5] = {};  // which of those Android Auto was told this car has
@@ -232,6 +265,21 @@ public:
         videoChannel->sendVideoFocusIndication(n, ::promise(*this, "video focus"));
     }
 };
+
+// The driver display's video is an extra: its send errors are logged, never the end of Android Auto.
+static SendPromise::Pointer quiet(Session &s, const char *what) {
+    auto p = SendPromise::defer(s.strand);
+    p->then([] {}, [what](const Error &e) { LOG("driver map: %s failed: %s", what, e.what()); });
+    return p;
+}
+
+static void sendDriverFocus(Session &s, bool unsolicited) {
+    if (!s.driverReady) return;
+    media::video::message::VideoFocusNotification n;
+    n.set_focus(media::video::message::VIDEO_FOCUS_PROJECTED);
+    n.set_unsolicited(unsolicited);
+    s.driverChannel->sendVideoFocusIndication(n, quiet(s, "focus"));
+}
 
 static SendPromise::Pointer promise(Session &s, const char *what) {
     auto p = SendPromise::defer(s.strand);
@@ -304,6 +352,135 @@ struct Video : Base, aasdk::channel::mediasink::video::IVideoMediaSinkServiceEve
         ch->receive(shared_from_this());
     }
     void onChannelError(const Error &e) override { fail(e); }
+};
+
+// ---- Driver display: Android Auto's map as a second video (DriverMap.kt) ----
+// Channel ids past aasdk's named ones, free for our own services.
+static const auto DRIVER_VIDEO_CHANNEL = (ChannelId) 20, DRIVER_KEYS_CHANNEL = (ChannelId) 21;
+static const int DRIVER_DISPLAY = 1;  // Android Auto's own numbering: 0 is the main screen
+
+struct DriverVideo : Base, aasdk::channel::mediasink::video::IVideoMediaSinkServiceEventHandler,
+                     std::enable_shared_from_this<DriverVideo> {
+    std::shared_ptr<aasdk::channel::mediasink::video::VideoMediaSinkService> ch;
+    int32_t sessionId = 0;
+    bool dead = false;
+    DriverVideo(Session &s) : Base(s, "driver map"),
+        ch(std::make_shared<aasdk::channel::mediasink::video::VideoMediaSinkService>(s.strand, s.messenger, DRIVER_VIDEO_CHANNEL)) {}
+
+    void fill(ctl::ServiceDiscoveryResponse &r) {
+        auto &t = s.cfg.driverTier;
+        auto *svc = r.add_channels();
+        svc->set_id((int) ch->getId());
+        auto *sink = svc->mutable_media_sink_service();
+        sink->set_available_type(media::shared::message::MEDIA_CODEC_VIDEO_H264_BP);
+        sink->set_available_while_in_call(true);
+        sink->set_display_id(DRIVER_DISPLAY);
+        // "Auxiliary" gets the full map; it needs a first key saying what to show there.
+        sink->set_display_type(media::sink::message::DISPLAY_TYPE_AUXILIARY);
+        sink->set_initial_content_keycode(media::sink::message::KEYCODE_NAVIGATION);
+        auto *v = sink->add_video_configs();
+        v->set_codec_resolution((media::sink::message::VideoCodecResolutionType) t.resolution);
+        v->set_frame_rate(media::sink::message::VIDEO_FPS_30);
+        v->set_width_margin(t.marginW);
+        v->set_height_margin(t.marginH);
+        v->set_density(t.dpi);
+        v->set_video_codec_type(media::shared::message::MEDIA_CODEC_VIDEO_H264_BP);
+        // Keep the car, route, turn card and speed limit out from under GM's gauges.
+        auto *ui = v->mutable_ui_config();
+        auto *m = ui->mutable_margins();
+        m->set_left(t.marginW / 2); m->set_right(t.marginW - t.marginW / 2);
+        m->set_top(t.marginH / 2); m->set_bottom(t.marginH - t.marginH / 2);
+        for (auto *in : {ui->mutable_content_insets(), ui->mutable_stable_content_insets()}) {
+            in->set_left(s.cfg.driverClear[0]); in->set_top(s.cfg.driverClear[1]);
+            in->set_right(s.cfg.driverClear[2]); in->set_bottom(s.cfg.driverClear[3]);
+        }
+    }
+    void next() { if (!dead) ch->receive(shared_from_this()); }
+    void onChannelOpenRequest(const ctl::ChannelOpenRequest &) override {
+        ctl::ChannelOpenResponse r;
+        r.set_status(aap_protobuf::shared::STATUS_SUCCESS);
+        ch->sendChannelOpenResponse(r, quiet(s, "open"));
+        LOG("driver map: phone opened the driver display's video");
+        next();
+    }
+    void onMediaChannelSetupRequest(const media::shared::message::Setup &) override {
+        media::shared::message::Config c;
+        c.set_status(media::shared::message::Config::STATUS_READY);
+        c.set_max_unacked(2);
+        c.add_configuration_indices(0);
+        auto p = SendPromise::defer(s.strand);
+        Session *sp = &s;
+        p->then([sp] { sp->driverReady = true; sendDriverFocus(*sp, true); }, [](const Error &e) { LOG("driver map: setup failed: %s", e.what()); });
+        ch->sendChannelSetupResponse(c, std::move(p));
+        next();
+    }
+    void onMediaChannelStartIndication(const media::shared::message::Start &i) override {
+        sessionId = i.session_id();
+        LOG("driver map: video started");
+        next();
+    }
+    void onMediaChannelStopIndication(const media::shared::message::Stop &) override { LOG("driver map: video stopped"); next(); }
+    void onMediaWithTimestampIndication(aasdk::messenger::Timestamp::ValueType ts, const DataConstBuffer &b) override {
+        s.listener.driverVideo(b, ts);
+        media::source::message::Ack ack;
+        ack.set_session_id(sessionId);
+        ack.set_ack(1);
+        ch->sendMediaAckIndication(ack, quiet(s, "ack"));
+        next();
+    }
+    void onMediaIndication(const DataConstBuffer &b) override { onMediaWithTimestampIndication(0, b); }
+    // The phone handing the display back only pauses this picture; Android Auto carries on.
+    void onVideoFocusRequest(const media::video::message::VideoFocusRequestNotification &r) override {
+        LOG("driver map: phone asked for focus mode %d", (int) r.mode());
+        if (r.mode() != media::video::message::VIDEO_FOCUS_NATIVE) sendDriverFocus(s, false);
+        next();
+    }
+    void onChannelError(const Error &e) override {
+        if (e.getCode() != aasdk::error::ErrorCode::OPERATION_ABORTED) LOG("driver map: channel error %s; main picture unaffected", e.what());
+        dead = true; s.driverReady = false;
+    }
+};
+
+// Android Auto insists every display has an input service on the same display id, even one nobody touches.
+struct DriverKeysChannel : aasdk::channel::Channel {
+    DriverKeysChannel(boost::asio::io_service::strand &st, aasdk::messenger::IMessenger::Pointer m) : Channel(st, std::move(m), DRIVER_KEYS_CHANNEL) {}
+};
+struct DriverKeys : Base, std::enable_shared_from_this<DriverKeys> {
+    std::shared_ptr<DriverKeysChannel> ch;
+    DriverKeys(Session &s) : Base(s, "driver keys"), ch(std::make_shared<DriverKeysChannel>(s.strand, s.messenger)) {}
+
+    void fill(ctl::ServiceDiscoveryResponse &r) {
+        auto *svc = r.add_channels();
+        svc->set_id((int) ch->getId());
+        svc->mutable_input_source_service()->set_display_id(DRIVER_DISPLAY);
+    }
+    void receive() {
+        auto p = aasdk::messenger::ReceivePromise::defer(s.strand);
+        auto self = shared_from_this();
+        p->then([self](aasdk::messenger::Message::Pointer m) { self->handle(*m); self->receive(); },
+                [](const Error &e) { if (e.getCode() != aasdk::error::ErrorCode::OPERATION_ABORTED) LOG("driver map: keys channel error %s", e.what()); });
+        s.messenger->enqueueReceive(ch->getId(), std::move(p));
+    }
+    void reply(int id, aasdk::messenger::MessageType type, const google::protobuf::Message &body) {
+        auto msg = std::make_shared<aasdk::messenger::Message>(ch->getId(), aasdk::messenger::EncryptionType::ENCRYPTED, type);
+        msg->insertPayload(aasdk::messenger::MessageId(id).getData());
+        msg->insertPayload(body);
+        ch->send(std::move(msg), quiet(s, "keys reply"));
+    }
+    void handle(aasdk::messenger::Message &m) {
+        aasdk::messenger::MessageId id(m.getPayload());
+        if (id.getId() == ctl::ControlMessageType::MESSAGE_CHANNEL_OPEN_REQUEST) {
+            ctl::ChannelOpenResponse r;
+            r.set_status(aap_protobuf::shared::STATUS_SUCCESS);
+            reply(ctl::ControlMessageType::MESSAGE_CHANNEL_OPEN_RESPONSE, aasdk::messenger::MessageType::CONTROL, r);
+        } else if (id.getId() == aap_protobuf::service::inputsource::INPUT_MESSAGE_KEY_BINDING_REQUEST) {
+            media::sink::message::KeyBindingResponse r;
+            r.set_status(aap_protobuf::shared::STATUS_SUCCESS);
+            reply(aap_protobuf::service::inputsource::INPUT_MESSAGE_KEY_BINDING_RESPONSE, aasdk::messenger::MessageType::SPECIFIC, r);
+        } else {
+            LOG("driver map: keys message %d ignored", id.getId());
+        }
+    }
 };
 
 // ---- Audio out (media, guidance, system) ----
@@ -446,7 +623,8 @@ struct NowPlaying : Base, aasdk::channel::mediaplaybackstatus::IMediaPlaybackSta
         ch->receive(shared_from_this());
     }
     void onPlaybackUpdate(const aap_protobuf::service::mediaplayback::message::MediaPlaybackStatus &p) override {
-        s.listener.playback(p.has_state() ? (int) p.state() : -1, p.has_playback_seconds() ? (int) p.playback_seconds() : -1);
+        s.listener.playback(p.has_state() ? (int) p.state() : -1, p.has_playback_seconds() ? (int) p.playback_seconds() : -1,
+                            p.has_media_source() ? p.media_source() : "");
         ch->receive(shared_from_this());
     }
     void onChannelError(const Error &e) override { fail(e); }
@@ -545,6 +723,62 @@ struct Navigation : Base, std::enable_shared_from_this<Navigation> {
     }
 };
 
+// ---- Phone calls: who you're talking to, for the driver display's card (DriverCard) ----
+// Our own channel, like Navigation: aasdk's PhoneStatusService hands on only the channel opening, not the calls.
+namespace phone = aap_protobuf::service::phonestatus;
+struct PhoneChannel : aasdk::channel::Channel {
+    PhoneChannel(boost::asio::io_service::strand &st, aasdk::messenger::IMessenger::Pointer m)
+        : Channel(st, std::move(m), ChannelId::PHONE_STATUS) {}
+};
+
+struct Phone : Base, std::enable_shared_from_this<Phone> {
+    std::shared_ptr<PhoneChannel> ch;
+    Phone(Session &s) : Base(s, "phone"), ch(std::make_shared<PhoneChannel>(s.strand, s.messenger)) {}
+
+    void fill(ctl::ServiceDiscoveryResponse &r) {
+        auto *svc = r.add_channels();
+        svc->set_id((int) ch->getId());
+        svc->mutable_phone_status_service();
+    }
+    void receive() {
+        auto p = aasdk::messenger::ReceivePromise::defer(s.strand);
+        auto self = shared_from_this();
+        p->then([self](aasdk::messenger::Message::Pointer m) { self->handle(*m); self->receive(); },
+                [self](const Error &e) { self->fail(e); });
+        s.messenger->enqueueReceive(ch->getId(), std::move(p));
+    }
+    void handle(aasdk::messenger::Message &m) {
+        aasdk::messenger::MessageId id(m.getPayload());
+        DataConstBuffer b(m.getPayload(), id.getSizeOf());
+        switch (id.getId()) {
+            case ctl::ControlMessageType::MESSAGE_CHANNEL_OPEN_REQUEST: {
+                ctl::ChannelOpenResponse r;
+                r.set_status(aap_protobuf::shared::STATUS_SUCCESS);
+                auto msg = std::make_shared<aasdk::messenger::Message>(ch->getId(), aasdk::messenger::EncryptionType::ENCRYPTED,
+                                                                         aasdk::messenger::MessageType::CONTROL);
+                msg->insertPayload(aasdk::messenger::MessageId(ctl::ControlMessageType::MESSAGE_CHANNEL_OPEN_RESPONSE).getData());
+                msg->insertPayload(r);
+                ch->send(std::move(msg), promise());
+                break;
+            }
+            case phone::PHONE_STATUS: {
+                phone::message::PhoneStatus st;
+                if (!st.ParseFromArray(b.cdata, b.size)) break;
+                // The first call that isn't over; none: state 3 (inactive), the card goes back to music.
+                for (auto &c : st.calls()) {
+                    if (c.phone_state() == phone::message::PhoneStatus::INACTIVE) continue;
+                    s.listener.callStatus(c.phone_state(), (int) c.call_duration_seconds(), c.caller_id(), c.caller_number(), c.caller_thumbnail());
+                    return;
+                }
+                s.listener.callStatus(phone::message::PhoneStatus::INACTIVE, 0, "", "", "");
+                break;
+            }
+            default:
+                LOG("phone: message %d ignored", id.getId());
+        }
+    }
+};
+
 // ---- Sensors: driving status (required by Android Auto) and night mode ----
 struct Sensors : Base, aasdk::channel::sensorsource::ISensorSourceServiceEventHandler, std::enable_shared_from_this<Sensors> {
     std::shared_ptr<aasdk::channel::sensorsource::SensorSourceService> ch;
@@ -613,9 +847,10 @@ struct Control : Base, aasdk::channel::control::IControlServiceChannelEventHandl
         r.set_display_name("AutoBridge");
         r.set_driver_position(ctl::DRIVER_POSITION_LEFT);
         auto *hu = r.mutable_headunit_info();
-        hu->set_make("AutoBridge");
-        hu->set_model("AAOS");
-        hu->set_year("2025");
+        hu->set_make(s.make);
+        hu->set_model(s.model);
+        hu->set_year(s.year);
+        if (s.hiddenUi) r.set_session_configuration(s.hiddenUi);
         hu->set_vehicle_id("autobridge");
         hu->set_head_unit_make("AutoBridge");
         hu->set_head_unit_model("AutoBridge");
@@ -658,9 +893,14 @@ struct Control : Base, aasdk::channel::control::IControlServiceChannelEventHandl
     void onChannelError(const Error &e) override { fail(e); }
 };
 
-static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck, bool gps, jobject listener) {
+static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck, bool gps, int hiddenUi,
+                      const std::array<std::string, 3> &car, jobject listener) {
     auto *s = new Session();
     s->cfg = cfg;
+    s->hiddenUi = hiddenUi;
+    if (!car[0].empty()) s->make = car[0];
+    if (!car[1].empty()) s->model = car[1];
+    if (!car[2].empty()) s->year = car[2];
     s->offeredGps = gps;
     s->listener.bind(env, listener);
     for (int i = 0; i < 5; i++) { s->truck[i] = truck[i]; s->offered[i] = truck[i] != INT_MIN; }
@@ -686,8 +926,16 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
     auto sens = std::make_shared<Sensors>(*s);
     auto playing = std::make_shared<NowPlaying>(*s);
     auto navigation = std::make_shared<Navigation>(*s);
+    auto calls = std::make_shared<Phone>(*s);
     auto control = std::make_shared<Control>(*s);
 
+    std::shared_ptr<DriverVideo> driver;
+    std::shared_ptr<DriverKeys> driverKeys;
+    if (cfg.driver) {
+        driver = std::make_shared<DriverVideo>(*s);
+        driverKeys = std::make_shared<DriverKeys>(*s);
+        s->driverChannel = driver->ch;
+    }
     s->videoChannel = video->ch;
     s->inputChannel = in->ch;
     s->sensorChannel = sens->ch;
@@ -700,9 +948,12 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
         sens->fill(r);
         playing->fill(r);
         navigation->fill(r);
+        calls->fill(r);
+        if (driver) { driver->fill(r); driverKeys->fill(r); }
     };
-    s->keep = {video, mic, in, sens, playing, navigation, control};
+    s->keep = {video, mic, in, sens, playing, navigation, calls, control};
     for (auto &a : audios) s->keep.push_back(a);
+    if (driver) { s->keep.push_back(driver); s->keep.push_back(driverKeys); }
 
     s->strand.dispatch([=] {
         video->ch->receive(video);
@@ -712,6 +963,8 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
         sens->ch->receive(sens);
         playing->ch->receive(playing);
         navigation->receive();
+        calls->receive();
+        if (driver) { driver->ch->receive(driver); driverKeys->receive(); }
         control->start();
     });
     s->thread = std::thread([s] { s->run(); });
@@ -720,16 +973,19 @@ static Session *start(JNIEnv *env, int fd, const Config &cfg, const jint *truck,
 
 static void stop(Session *s) {
     s->ended = true;  // no onEnded after an explicit stop
-    s->strand.dispatch([s] {
+    // Called on the UI thread: wait only as long as the shutdown takes (at most 200 ms), not a fixed 200 ms.
+    auto done = std::make_shared<std::promise<void>>();
+    auto finished = done->get_future();
+    s->strand.dispatch([s, done] {
         try {
             s->messenger->stop();
             s->transport->stop();
             s->cryptor->deinit();
         } catch (...) {}
         s->work.reset();
+        done->set_value();
     });
-    // Give aasdk a moment to flush, then force the loop down.
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    finished.wait_for(std::chrono::milliseconds(200));
     s->io.stop();
     if (s->thread.joinable()) s->thread.join();
     s->keep.clear();
@@ -743,7 +999,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *) { gVm = vm; return JNI_VERSION_1_6
 
 // cfg = VideoPlan.toArray(): [codec, n, then n x (resolution, codecW, codecH, marginW, marginH, dpi)]
 JNIEXPORT jlong JNICALL Java_dev_autobridge_Native_start(JNIEnv *env, jobject, jint fd, jintArray cfgArr, jintArray truckArr,
-                                                         jboolean gps, jobject listener) {
+                                                         jboolean gps, jint hiddenUi, jobjectArray carArr, jintArray driverArr, jobject listener) {
     std::vector<jint> c(env->GetArrayLength(cfgArr));
     env->GetIntArrayRegion(cfgArr, 0, (jsize) c.size(), c.data());
     Config cfg{c[0], {}};
@@ -751,9 +1007,26 @@ JNIEXPORT jlong JNICALL Java_dev_autobridge_Native_start(JNIEnv *env, jobject, j
         const jint *x = &c[2 + i * 6];
         cfg.tiers.push_back(Tier{x[0], x[1], x[2], x[3], x[4], x[5]});
     }
+    // driver = DriverMap.offer(): the video's 6 numbers then the clear area's 4, or null when it isn't offered
+    if (driverArr && env->GetArrayLength(driverArr) == 10) {
+        jint d[10];
+        env->GetIntArrayRegion(driverArr, 0, 10, d);
+        cfg.driver = true;
+        cfg.driverTier = Tier{d[0], d[1], d[2], d[3], d[4], d[5]};
+        for (int i = 0; i < 4; i++) cfg.driverClear[i] = d[6 + i];
+    }
     jint t[5];
     env->GetIntArrayRegion(truckArr, 0, 5, t);
-    return (jlong) start(env, fd, cfg, t, gps, listener);
+    std::array<std::string, 3> car;  // make, model, year; empty = keep the default
+    for (int i = 0; i < 3 && i < env->GetArrayLength(carArr); i++) {
+        auto js = (jstring) env->GetObjectArrayElement(carArr, i);
+        if (!js) continue;
+        const char *c = env->GetStringUTFChars(js, nullptr);
+        car[i] = c;
+        env->ReleaseStringUTFChars(js, c);
+        env->DeleteLocalRef(js);
+    }
+    return (jlong) start(env, fd, cfg, t, gps, hiddenUi, car, listener);
 }
 
 JNIEXPORT void JNICALL Java_dev_autobridge_Native_location(JNIEnv *env, jobject, jlong h, jintArray fix) {
@@ -840,6 +1113,12 @@ JNIEXPORT void JNICALL Java_dev_autobridge_Native_key(JNIEnv *, jobject, jlong h
 JNIEXPORT jlong JNICALL Java_dev_autobridge_Native_sincePingMs(JNIEnv *, jobject, jlong h) {
     int64_t last = ((Session *) h)->lastPingMs.load();
     return last == 0 ? -1 : nowMs() - last;
+}
+
+// Asks the phone to resend the driver display's picture from a key frame (a new surface there).
+JNIEXPORT void JNICALL Java_dev_autobridge_Native_driverFocus(JNIEnv *, jobject, jlong h) {
+    auto *s = (Session *) h;
+    s->strand.dispatch([s] { sendDriverFocus(*s, true); });
 }
 
 JNIEXPORT void JNICALL Java_dev_autobridge_Native_videoFocus(JNIEnv *, jobject, jlong h, jboolean projected) {
