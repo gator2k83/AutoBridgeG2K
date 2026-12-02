@@ -1,4 +1,4 @@
-name: Build AutoBridge APKs and AAB
+name: Build AutoBridge Car AAB
 
 on:
   workflow_dispatch:
@@ -29,31 +29,20 @@ jobs:
           chmod +x native/build-deps.sh
           ./native/build-deps.sh
 
-      - name: Generate temporary signing keystore
+      - name: Restore saved signing keystore
         run: |
-          keytool -genkeypair -v \
-            -keystore upload.jks \
-            -alias upload \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass autobridge123 \
-            -keypass autobridge123 \
-            -dname "CN=AutoBridge, OU=Dev, O=Personal, L=Martinsburg, ST=WV, C=US"
+          echo "${{ secrets.UPLOAD_KEYSTORE_BASE64 }}" | base64 --decode > upload.jks
 
-      - name: Build Car AAB and Phone APK
+      - name: Build Car AAB
         env:
           AB_KEYSTORE: ${{ github.workspace }}/upload.jks
           AB_KEYSTORE_PASSWORD: autobridge123
         run: |
           chmod +x gradlew
-          ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=1 -PversionName=1.0.0
+          ./gradlew :app:bundleRelease -PversionCode=2 -PversionName=0.8.27
 
-      - name: Upload Build Artifacts
+      - name: Upload Car AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AutoBridge-Builds
-          path: |
-            app/build/outputs/bundle/release/app-release.aab
-            phone/build/outputs/apk/release/phone-release.apk
-            upload.jks
+          name: AutoBridge-Car-v0.8.27
+          path: app/build/outputs/bundle/release/app-release.aab
