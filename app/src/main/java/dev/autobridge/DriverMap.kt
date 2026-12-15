@@ -101,12 +101,18 @@ object DriverMap {
     /** Set by BridgeService for the session; called on main when the driver display's surface comes or goes. */
     var onSurface: (() -> Unit)? = null
     private var screen: WeakReference<Activity>? = null
+    /** The map as an overlay window on the driver display (no page there), or null when the page is used. */
+    private var overlay: android.view.View? = null
+    /** The map and card on screen now (the overlay's or the page's); the surface is theirs. */
+    private var content: MapContent? = null
     /** The map is on the driver display now (started and not covered by one of GM's pages). */
     @Volatile var showing = false
         private set
 
     /** [front]: the screen is already up; bring that one forward instead of making another (no new surface, no blank video). */
     fun open(context: Context, s: Screen, front: Boolean = false) {
+        if (overlay != null) return  // the overlay sits over GM's pages already; nothing to bring forward
+        if (screen == null && overlay(context, s)) return
         runCatching {
             context.startActivity(Intent(context, DriverScreen::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or if (front) Intent.FLAG_ACTIVITY_REORDER_TO_FRONT else 0),
@@ -114,10 +120,39 @@ object DriverMap {
         }.onFailure { Log.w(TAG, "driver map: could not open the screen on display ${s.id}: $it") }
     }
 
-    fun close() { screen?.get()?.finish(); screen = null; showing = false }
+    /**
+     * The map as an overlay window on the driver display instead of a page. While our page is open there, GM's
+     * top-bar shortcut icons react but their apps never open (owner's truck tests, Dec 15, 2026). The truck refuses
+     * a presentation there (not a presentation display). Needs "Display over other apps"; false without it,
+     * or when the truck won't take the window: then the page is used as before.
+     */
+    private fun overlay(context: Context, s: Screen): Boolean {
+        if (!android.provider.Settings.canDrawOverlays(context)) { Log.w(TAG, "driver map: no \"Display over other apps\" permission, using the page"); return false }
+        val d = context.getSystemService(DisplayManager::class.java).getDisplay(s.id) ?: return false
+        val wc = context.createDisplayContext(d).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        val v = MapContent(wc).root
+        return runCatching {
+            wc.getSystemService(WindowManager::class.java).addView(v, WindowManager.LayoutParams(-1, -1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, UNTOUCHABLE, android.graphics.PixelFormat.OPAQUE))
+            overlay = v; showing = true
+        }.onSuccess { Log.i(TAG, "driver map: shown as an overlay on display ${s.id}, no page on the driver display") }
+            .onFailure { content = null; Log.w(TAG, "driver map: the truck won't take the overlay ($it), using the page") }
+            .isSuccess
+    }
+
+    /** Opens the truck's "Display over other apps" page for AutoBridge when it isn't allowed yet. False when the truck has no such page. */
+    fun askOverlay(context: Context): Boolean {
+        if (android.provider.Settings.canDrawOverlays(context)) return true
+        return runCatching {
+            context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Log.w(TAG, "driver map: this truck has no \"Display over other apps\" page: $it") }.isSuccess
+    }
+
+    fun close() { overlay?.let { v -> runCatching { v.context.getSystemService(WindowManager::class.java).removeView(v) } }; overlay = null; screen?.get()?.finish(); screen = null; content = null; showing = false }
 
     /** The driver display as AutoBridge draws it (map and card; not GM's gauges, drawn over it by GM), or null when it isn't up. Main thread. */
-    fun shot(done: (android.graphics.Bitmap?) -> Unit) = (screen?.get() as? DriverScreen)?.shot(done) ?: done(null)
+    fun shot(done: (android.graphics.Bitmap?) -> Unit) = content?.shot(done) ?: done(null)
 
     private fun surfaceIs(s: Surface?) { surface = s; onSurface?.invoke() }
 
@@ -129,27 +164,15 @@ object DriverMap {
         Log.i(TAG, "driver map: GM turn arrows ${if (on) "on" else "off"}")
     }
 
-    /** Full-screen, untouchable driver display: the map right of GM's speed block, our card ([DriverCard]) above it. */
-    class DriverScreen : Activity(), SurfaceHolder.Callback {
-        private lateinit var root: FrameLayout
-        private lateinit var mapBox: FrameLayout
-        private lateinit var view: SurfaceView
-        private lateinit var card: DriverCard
+    /** The map right of GM's speed block and our card ([DriverCard]) above it: one copy for the overlay and the page. */
+    private class MapContent(c: Context) : SurfaceHolder.Callback {
+        private val view = SurfaceView(c).apply { holder.addCallback(this@MapContent) }
+        // The map in its own box right of GM's speed block; the box crops the video's margins off its edges.
+        private val mapBox = FrameLayout(c).apply { clipChildren = true; addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
+        private val card = DriverCard(c)
+        val root = FrameLayout(c).apply { setBackgroundColor(0xFF000000.toInt()); addView(mapBox); addView(card) }
 
-        override fun onCreate(state: Bundle?) {
-            super.onCreate(state)
-            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            screen = WeakReference(this)
-            view = SurfaceView(this).apply { holder.addCallback(this@DriverScreen) }
-            // The map in its own box right of GM's speed block; the box crops the video's margins off its edges.
-            mapBox = FrameLayout(this).apply { clipChildren = true; addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
-            card = DriverCard(this)
-            root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); addView(mapBox); addView(card) }
-            setContentView(root)
-            root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
-            Log.i(TAG, "driver map: screen open on display ${display?.displayId}")
-        }
+        init { content = this; root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() } }
 
         private fun fit() {
             if (root.width == 0) return
@@ -194,7 +217,21 @@ object DriverMap {
         override fun surfaceCreated(holder: SurfaceHolder) = surfaceIs(holder.surface)
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
         // A screen being replaced (a tap on the range) must not take the new screen's surface away when it goes.
-        override fun surfaceDestroyed(holder: SurfaceHolder) { if (screen?.get() === this) surfaceIs(null) }
+        override fun surfaceDestroyed(holder: SurfaceHolder) { if (content === this) surfaceIs(null) }
+    }
+
+    private const val UNTOUCHABLE = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+
+    /** Full-screen, untouchable page on the driver display, for trucks without the overlay ([overlay]). */
+    class DriverScreen : Activity() {
+        override fun onCreate(state: Bundle?) {
+            super.onCreate(state)
+            window.addFlags(UNTOUCHABLE)
+            screen = WeakReference(this)
+            setContentView(MapContent(this).root)
+            Log.i(TAG, "driver map: screen open on display ${display?.displayId}")
+        }
 
         // Logged so a sent log shows what GM does to this screen when the driver switches its pages.
         override fun onStart() { super.onStart(); if (screen?.get() === this) showing = true; Log.i(TAG, "driver map: screen shown") }

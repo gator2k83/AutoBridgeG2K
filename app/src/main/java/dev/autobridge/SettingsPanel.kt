@@ -148,6 +148,8 @@ class SettingsPanel(
                     DriverMap.setTurnArrows(context, !it)
                     // GM picks which app owns the driver display when the screen starts up.
                     // Something to do, not just news: a box that stays until it's read.
+                    // The map shows as an overlay only with "Display over other apps"; without it GM's shortcut icons stop working.
+                    if (it && !DriverMap.askOverlay(context)) toast("This truck can't allow Display over other apps: GM's shortcut icons won't work with the map on")
                     if (it) driverMapBox = TruckDialog.show(context, "Driver map on", "Once, while parked: hold End Call about 30 s to restart the truck's screen.", ok = "Got it", cancel = null) { true }
                         .apply { setOnDismissListener { driverMapBox = null } }  // Got it or Back: read, so it doesn't come back
                     else toast("Driver map off. GM's turn arrows come back after the truck's screen restarts.")
