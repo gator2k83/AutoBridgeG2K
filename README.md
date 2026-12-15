@@ -245,7 +245,7 @@ Signed release builds read the key from environment variables, so no secret live
 
 ```bash
 AB_KEYSTORE=/path/upload.jks AB_KEYSTORE_PASSWORD=... \
-  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=84 -PversionName=0.8.34 -PreleaseDate=$(date +%F)
+  ./gradlew :app:bundleRelease :phone:assembleRelease -PversionCode=85 -PversionName=0.8.35 -PreleaseDate=$(date +%F)
 ```
 
 `-PreleaseDate` sets the date Settings shows beside each version; without it, Gradle's cached build

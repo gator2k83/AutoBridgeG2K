@@ -3,6 +3,15 @@
 What changed in each AutoBridge version since the project went public (November 23, 2026).
 The truck app comes from the Play Store test. The phone app is on the [Releases](https://github.com/vlad8110/AutoBridge/releases) page; this link always downloads the newest one: https://github.com/vlad8110/AutoBridge/releases/latest/download/AutoBridge-Phone.apk
 
+## 0.8.35 (December 15, 2026, truck app and phone app)
+**Sierra: GM's shortcut icons work with the driver map on**
+- With Driver map on and the phone connected, the shortcut icons at the top of the main screen (the camera, for one) reacted to a tap but never opened their app. They open again now.
+- The map and now-playing card show as a layer over the driver display instead of a page there. GM's speed, PRND and range still show on top.
+- It uses "Display over other apps". On most trucks it's already allowed. If not, turning Driver map on in Settings opens that page. Without it, the map works as before, but the icons don't.
+- The log says which one is used.
+
+Phone app: no changes besides its version number. Phone app 0.8.30 and newer still work. Pairings and saved hotspots are kept.
+
 ## 0.8.34 (December 11, 2026, truck app and phone app)
 ### ⚠️ ENERGY, REGEN AND EFFICIENCY DO NOT MATCH GM'S NUMBERS RIGHT NOW
 **I'm testing how to close the gap. Until then, use GM's screen as the official number.**

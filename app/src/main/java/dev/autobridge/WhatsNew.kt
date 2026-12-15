@@ -28,6 +28,12 @@ object WhatsNew {
 
     /** Newest first; add each release at the top. Only the first two are shown, so older ones can go. */
     private val releases = listOf(
+        Release(85, "0.8.35", listOf(
+            Item(Gm.Icon.AA, "GM's shortcut icons work with the driver map",
+                "With Driver map on, the shortcut icons at the top of the screen (the camera, for one) open their apps again. " +
+                    "The map now needs \"Display over other apps\". If your truck hasn't allowed it, turning Driver map on opens that page.",
+                gm = false),
+        )),
         Release(84, "0.8.34", listOf(
             Item(Gm.Icon.STATUS, "ENERGY, REGEN AND EFFICIENCY DO NOT MATCH GM'S NUMBERS RIGHT NOW",
                 "<b>I'm testing how to close the gap. Until then, use GM's screen as the official number.</b><br><br>" +
