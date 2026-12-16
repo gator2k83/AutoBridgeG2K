@@ -39,10 +39,10 @@ jobs:
           AB_KEYSTORE_PASSWORD: autobridge123
         run: |
           chmod +x gradlew
-          ./gradlew :app:bundleRelease -PversionCode=4 -PversionName=LATEST_VERSION -PreleaseDate=$(date +%F)
+          ./gradlew :app:bundleRelease -PversionCode=4 -PversionName=0.8.35 -PreleaseDate=$(date +%F)
 
       - name: Upload Car AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AutoBridge-Car-Update
+          name: AutoBridge-Car-v0.8.35
           path: app/build/outputs/bundle/release/app-release.aab
