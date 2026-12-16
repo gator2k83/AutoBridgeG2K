@@ -14,7 +14,7 @@ android {
     buildFeatures { buildConfig = true }
 
     defaultConfig {
-        applicationId = "dev.autobridge.car"
+        applicationId = "dev.gator.autobridge.car"
         minSdk = 29
         targetSdk = 35
         testInstrumentationRunner = "dev.autobridge.TruckBarChecks"
